@@ -10,3 +10,6 @@ runs/*
 !runs/.gitkeep
 
 .env
+
+# ảnh sản phẩm chép từ CostumeHub (tự sinh lại bằng export_costumehub.py)
+web/static/costumehub/

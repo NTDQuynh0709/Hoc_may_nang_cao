@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<form method="post" action="/goi-y">
+  <div class="box">
+    <h2>1. Chọn 3–5 mẫu bạn thích</h2>
+    {% if error %}<p class="err">{{ error }}</p>{% endif %}
+    <div class="grid">
+      {% for p in products %}
+      <label class="card pick">
+        <input type="checkbox" name="liked" value="{{ p.id }}">
+        <img src="{{ p.image }}" alt="">
+        <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.type }} · {{ p.price }}/ngày</div></div>
+      </label>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="box"><button class="btn" type="submit">2. Gợi ý trang phục</button></div>
+</form>
+{% endblock %}

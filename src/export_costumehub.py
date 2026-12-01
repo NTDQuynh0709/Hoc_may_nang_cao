@@ -30,10 +30,13 @@ UNION ALL
 SELECT "UserID", "ProductID", "createdAt", 'review' FROM "Reviews" WHERE "isHidden" = false
 """
 
-# đặc trưng trang phục cho mô hình *_f (loại, dịp mặc, giá thuê / ngày)
+# sản phẩm: đặc trưng cho mô hình *_f (loại, dịp mặc, giá) + thông tin hiển thị cho web demo
 ITEMS_QUERY = """
-SELECT "ProductID" AS item, "ProductType" AS type, "Occasion" AS occasion, "Price" AS price FROM "Products"
+SELECT "ProductID" AS item, "ProductType" AS type, "Occasion" AS occasion, "Price" AS price,
+       "ProductName" AS name, "PathImage" AS image, "SizeChart" AS size_chart, "Status" AS status
+FROM "Products"
 """
+IMAGE_DIRS = ["/app/public/img", "/app/public/uploads"]   # ảnh sản phẩm trong container web CostumeHub
 
 
 def read_env(path):
@@ -81,6 +84,19 @@ def read_via_docker(container, query):
     return pd.read_csv(io.StringIO(out.stdout))
 
 
+def copy_images(container, dest):
+    """Chép ảnh sản phẩm từ container web CostumeHub sang web/static/costumehub (chỉ đọc container)."""
+    env = {**os.environ, "MSYS_NO_PATHCONV": "1"}       # Git Bash không đổi /app/... thành đường dẫn Windows
+    os.makedirs(dest, exist_ok=True)
+    for d in IMAGE_DIRS:
+        out = os.path.join(dest, os.path.basename(d))
+        r = subprocess.run(["docker", "cp", f"{container}:{d}/.", out], capture_output=True, text=True, env=env)
+        if r.returncode:
+            print(f"  (bỏ qua {d}: {r.stderr.strip()[:120]})")
+    n = sum(len(f) for _, _, f in os.walk(dest))
+    print(f"Đã chép {n} ảnh sản phẩm -> {dest}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = p.add_mutually_exclusive_group()
@@ -101,6 +117,11 @@ def main():
     print(f"Đã xuất {len(df)} tương tác ({df['user'].nunique()} khách, {df['item'].nunique()} trang phục) -> {a.out}")
     print(df["kind"].value_counts().to_string())
     print(f"Đã xuất thông tin {len(items)} trang phục -> {items_path}")
+
+    web_container = read_env(a.env).get("COSTUMEHUB_WEB_CONTAINER", "") if not a.url else ""
+    if web_container:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        copy_images(web_container, os.path.join(root, "web", "static", "costumehub"))
 
 
 if __name__ == "__main__":

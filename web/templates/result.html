@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="box">
+  <h2>Mẫu bạn đã chọn</h2>
+  <div class="grid">
+    {% for p in liked %}
+    <div class="card"><img src="{{ p.image }}" alt=""><div class="t"><div class="n">{{ p.name }}</div></div></div>
+    {% endfor %}
+  </div>
+  <p><a href="/">← Chọn lại</a></p>
+</div>
+
+<div class="cols">
+  <div class="box">
+    <h2>3. Gợi ý của mô hình NeuMF (fold-in)</h2>
+    {% for r in results %}
+    <div class="rec">
+      <img src="{{ r.image }}" alt="">
+      <div>
+        <div><b>{{ loop.index }}. {{ r.name }}</b> <span class="score">phù hợp {{ r.prob }}%</span></div>
+        <div class="muted">{{ r.type }} · {{ r.occasion }} · {{ r.price }}/ngày</div>
+        <div>Lý do: {{ r.reason }}</div>
+        {% if r.outfit %}
+        <div style="margin-top:6px"><b>Phối cùng</b> <span class="muted">(mô hình chọn phụ kiện hợp với bạn + mẫu này)</span></div>
+        <div class="outfit">
+          {% for a in r.outfit %}
+          <div class="card"><img src="{{ a.image }}" alt=""><div class="t"><div class="n">{{ a.name }}</div><div class="muted">{{ a.prob }}%</div></div></div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="box">
+    <h2>So sánh: gợi ý phổ biến</h2>
+    <p class="muted">Baseline: mẫu được thuê nhiều nhất, giống nhau cho mọi khách.</p>
+    {% for p in popular %}
+    <div class="rec" style="grid-template-columns: 70px 1fr">
+      <img src="{{ p.image }}" alt="" style="width:70px;height:85px">
+      <div><b>{{ loop.index }}. {{ p.name }}</b><div class="muted">{{ p.type }} · {{ p.occasion }}</div></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
