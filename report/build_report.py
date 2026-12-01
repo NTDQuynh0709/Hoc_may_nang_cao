@@ -104,10 +104,19 @@ def add_rich(p, text, bold=False, italic=False, size=None):
 
 
 def bullets(doc, items, style="List Bullet"):
-    for it in items:
-        p = doc.add_paragraph(style=style)
-        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        add_rich(p, it)
+    """Danh sách gạch đầu dòng; style="List Number" thì đánh số 1, 2, 3… bắt đầu lại cho từng danh sách."""
+    for k, it in enumerate(items, 1):
+        if style == "List Number":
+            p = doc.add_paragraph()
+            p.paragraph_format.left_indent = Cm(1.0)
+            p.paragraph_format.first_line_indent = Cm(-0.6)
+            p.paragraph_format.space_after = Pt(3)
+            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            add_rich(p, f"{k}.  {it}")
+        else:
+            p = doc.add_paragraph(style=style)
+            p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+            add_rich(p, it)
 
 
 def equation(doc, text, label=None):
@@ -363,14 +372,25 @@ def thanks(doc):
 def preface(doc):
     doc.add_heading("LỜI MỞ ĐẦU", 1)
     para(doc, "**Lý do chọn đề tài**", indent=False)
-    para(doc, "Các website cho thuê trang phục thường hiển thị cùng một danh sách sản phẩm cho mọi khách, trong khi mỗi "
-              "người có gu, dịp mặc và vóc dáng khác nhau. Hệ thống gợi ý cá nhân hóa giúp khách tìm được trang phục "
-              "phù hợp nhanh hơn. Nhóm em áp dụng kiến thức về **perceptron và mạng nơ-ron nhiều lớp (MLP)** đã học: "
-              "dùng MLP huấn luyện bằng lan truyền ngược để học sở thích của khách từ lịch sử thuê và số đo cơ thể, "
-              "theo cách tổ chức của mô hình Neural Collaborative Filtering (He và cộng sự, 2017). Vì vậy nhóm em chọn "
-              f"đề tài: \"{TITLE}\".")
-    para(doc, "Nhóm em cài đặt các mô hình, đánh giá trên bộ dữ liệu thuê trang phục thật Rent the Runway, và xây dựng "
-              "web demo gợi ý trang phục kèm cách phối đồ trên sản phẩm của website CostumeHub.")
+    para(doc, "Thương mại điện tử phát triển mạnh khiến mỗi website có hàng trăm đến hàng nghìn sản phẩm. Khách hàng không "
+              "thể xem hết toàn bộ, vì vậy khả năng gợi ý đúng sản phẩm cho từng người có ảnh hưởng lớn tới trải nghiệm "
+              "mua sắm và doanh thu. Với dịch vụ cho thuê trang phục (áo dài, váy tiệc, phụ kiện), bài toán còn khó hơn: "
+              "mỗi khách thuê ít lần, mỗi người có gu, dịp mặc và vóc dáng khác nhau, trong khi website thường hiển thị "
+              "cùng một danh sách cho tất cả khách hàng.")
+    para(doc, "Nhóm em áp dụng kiến thức về perceptron và mạng nơ-ron nhiều lớp (MLP) để giải quyết bài toán này: sử dụng "
+              "mạng MLP huấn luyện bằng thuật toán lan truyền ngược để học sở thích của khách từ lịch sử thuê và số đo cơ "
+              "thể, theo cách tổ chức của mô hình Neural Collaborative Filtering (He và cộng sự, 2017). Vì vậy nhóm em "
+              f"chọn đề tài: \"{TITLE}\".")
+    para(doc, "**Mục tiêu của đề tài**", indent=False)
+    bullets(doc, [
+        "Nghiên cứu perceptron, mạng nơ-ron nhiều lớp và cách áp dụng cho bài toán gợi ý.",
+        "Cài đặt các mô hình GMF, MLP, NeuMF và bản mở rộng có số đo cơ thể bằng Python và PyTorch.",
+        "Đánh giá các mô hình trên bộ dữ liệu thuê trang phục thật Rent the Runway, so sánh với phương pháp gợi ý theo "
+        "độ phổ biến.",
+        "Xây dựng web demo gợi ý trang phục kèm cách phối phụ kiện trên sản phẩm của website CostumeHub.",
+    ])
+    para(doc, "**Phạm vi nghiên cứu**: trang phục nữ (áo dài, váy tiệc, phụ kiện); dữ liệu là lượt thuê (phản hồi ngầm); "
+              "không sử dụng hình ảnh và văn bản đánh giá.", indent=False)
     para(doc, "**Cấu trúc báo cáo** gồm các chương:", indent=False)
     bullets(doc, [
         "Chương 1: Tổng quan về học máy.",
@@ -383,118 +403,188 @@ def preface(doc):
 def chapter1(doc):
     doc.add_heading("CHƯƠNG 1: TỔNG QUAN VỀ HỌC MÁY", 1)
     doc.add_heading("1.1 Giới thiệu về học máy", 2)
-    para(doc, "Học máy (machine learning) là lĩnh vực của trí tuệ nhân tạo, trong đó máy tính **tự học quy luật từ dữ "
-              "liệu** thay vì được lập trình sẵn từng luật. Một mô hình học máy có các tham số; quá trình huấn luyện là "
-              "điều chỉnh tham số sao cho sai số (hàm mất mát) trên dữ liệu huấn luyện nhỏ nhất. Sau khi học, mô hình "
-              "dùng để dự đoán cho dữ liệu mới.")
-    para(doc, "Quy trình chung của một bài toán học máy: thu thập và làm sạch dữ liệu → chia tập train / validation / "
-              "test → chọn mô hình → huấn luyện → đánh giá trên tập test → triển khai.")
+    para(doc, "Học máy (machine learning) là một lĩnh vực của trí tuệ nhân tạo, nghiên cứu các phương pháp giúp máy tính "
+              "tự học quy luật từ dữ liệu thay vì được lập trình sẵn từng luật xử lý. Một mô hình học máy gồm các tham "
+              "số; quá trình huấn luyện điều chỉnh các tham số này sao cho sai số giữa dự đoán và giá trị thực tế, được "
+              "đo bằng hàm mất mát, trên dữ liệu huấn luyện là nhỏ nhất. Sau khi huấn luyện, mô hình được sử dụng để dự "
+              "đoán cho dữ liệu mới.")
+    para(doc, "Học máy có vai trò quan trọng vì nhiều bài toán thực tế có quy luật quá phức tạp để mô tả bằng các luật "
+              "viết tay, trong khi dữ liệu về chúng ngày càng dồi dào. Các mốc phát triển liên quan tới đề tài được tóm "
+              "tắt trong Bảng 1.1.")
+    table(doc, ["Năm", "Sự kiện"], [
+        ["1958", "Rosenblatt đề xuất perceptron, mô hình nơ-ron nhân tạo đầu tiên có khả năng học"],
+        ["1969", "Minsky và Papert chỉ ra perceptron đơn không giải được bài toán XOR"],
+        ["1986", "Rumelhart, Hinton và Williams công bố thuật toán lan truyền ngược để huấn luyện mạng nhiều tầng"],
+        ["2009", "Phương pháp phân rã ma trận đạt kết quả cao trong cuộc thi gợi ý phim Netflix Prize"],
+        ["2012", "Học sâu phát triển mạnh nhờ dữ liệu lớn và GPU"],
+        ["2017", "He và cộng sự đề xuất Neural Collaborative Filtering, áp dụng MLP cho bài toán gợi ý"],
+    ], widths=[2.5, 13.5], caption="Bảng 1.1: Các mốc phát triển liên quan tới đề tài")
+
     doc.add_heading("1.2 Phân loại học máy", 2)
-    bullets(doc, [
-        "**Học có giám sát**: dữ liệu có nhãn đúng. Gồm phân loại (nhãn là lớp, ví dụ thư rác / không rác) và hồi quy "
-        "(nhãn là số, ví dụ giá nhà). Thuật toán tiêu biểu: hồi quy tuyến tính, logistic regression, SVM, cây quyết "
-        "định, mạng nơ-ron.",
-        "**Học không giám sát**: dữ liệu không có nhãn; mô hình tự tìm cấu trúc. Ví dụ phân cụm (K-means), giảm chiều (PCA).",
-        "**Học tăng cường**: tác tử học qua thử và sai, nhận thưởng hoặc phạt từ môi trường.",
-        "**Học sâu**: dùng mạng nơ-ron nhiều tầng (perceptron nhiều lớp, CNN…), học được quan hệ phức tạp từ dữ liệu lớn.",
-    ])
-    para(doc, "Đề tài thuộc nhóm **học có giám sát, bài toán phân loại nhị phân**: với mỗi cặp (khách, trang phục), dự "
-              "đoán khách có thuê trang phục đó hay không, bằng **mạng nơ-ron MLP**.")
+    para(doc, "Theo dạng dữ liệu và cách học, học máy được chia thành các nhóm chính trong Bảng 1.2.")
+    table(doc, ["Loại", "Dữ liệu", "Bài toán điển hình", "Thuật toán tiêu biểu"], [
+        ["Học có giám sát", "Có nhãn", "Phân loại, hồi quy",
+         "Hồi quy tuyến tính, logistic regression, SVM, cây quyết định, mạng nơ-ron"],
+        ["Học không giám sát", "Không có nhãn", "Phân cụm, giảm chiều", "K-means, PCA"],
+        ["Học tăng cường", "Phần thưởng từ môi trường", "Ra quyết định tuần tự", "Q-learning"],
+    ], widths=[3.2, 3.2, 4, 5.6], caption="Bảng 1.2: Các loại học máy")
+    para(doc, "Trong học có giám sát, phân loại là dự đoán nhãn rời rạc, hồi quy là dự đoán giá trị liên tục. Học sâu là "
+              "nhánh sử dụng mạng nơ-ron nhiều tầng và có thể áp dụng cho cả ba nhóm trên.")
+    para(doc, "Đề tài thuộc nhóm học có giám sát, cụ thể là bài toán phân loại nhị phân: với mỗi cặp (khách hàng, trang "
+              "phục), mô hình dự đoán khách có thuê trang phục đó hay không, sử dụng mạng nơ-ron MLP.")
+
     doc.add_heading("1.3 Ứng dụng của học máy", 2)
     bullets(doc, [
-        "Nhận dạng hình ảnh, khuôn mặt, chữ viết tay.",
-        "Xử lý ngôn ngữ và giọng nói: dịch máy, trợ lý ảo, phân loại cảm xúc bình luận.",
-        "Tài chính: phát hiện gian lận, chấm điểm tín dụng.",
-        "Y tế: hỗ trợ chẩn đoán bệnh từ ảnh và chỉ số xét nghiệm.",
-        "**Hệ gợi ý**: gợi ý sản phẩm (Amazon, Shopee), phim (Netflix), nhạc (Spotify). Đây là ứng dụng mà đề tài hướng "
-        "tới, áp dụng cho website cho thuê trang phục.",
+        "Thị giác máy tính: nhận dạng khuôn mặt, chữ viết tay, phát hiện đối tượng.",
+        "Xử lý ngôn ngữ tự nhiên và tiếng nói: dịch máy, trợ lý ảo, phân tích cảm xúc.",
+        "Tài chính: phát hiện gian lận giao dịch, chấm điểm tín dụng.",
+        "Y tế: hỗ trợ chẩn đoán bệnh từ hình ảnh và chỉ số xét nghiệm.",
+        "Hệ gợi ý: gợi ý sản phẩm (Amazon, Shopee), phim (Netflix), nhạc (Spotify), video (YouTube). Đây là hướng ứng "
+        "dụng của đề tài, áp dụng cho website cho thuê trang phục.",
     ])
+
+    doc.add_heading("1.4 Quy trình xây dựng mô hình học máy", 2)
+    bullets(doc, [
+        "Thu thập dữ liệu liên quan tới bài toán.",
+        "Tiền xử lý: làm sạch, chuyển đổi đơn vị, xử lý giá trị thiếu, chuẩn hóa dữ liệu.",
+        "Chia dữ liệu thành tập huấn luyện (train), tập kiểm định (validation) dùng để chọn tham số và quyết định thời "
+        "điểm dừng, và tập kiểm tra (test) dùng để đánh giá cuối cùng.",
+        "Lựa chọn mô hình và huấn luyện trên tập train.",
+        "Đánh giá trên tập test và so sánh với phương pháp cơ sở.",
+        "Triển khai mô hình vào ứng dụng.",
+    ], style="List Number")
+    para(doc, "Trong quá trình huấn luyện cần tránh hai hiện tượng: underfitting, khi mô hình quá đơn giản và sai nhiều "
+              "trên cả tập train lẫn tập test; và overfitting, khi mô hình ghi nhớ dữ liệu train nhưng dự đoán kém trên "
+              "dữ liệu mới. Các kỹ thuật chống overfitting phổ biến gồm điều chuẩn (regularization), dừng sớm (early "
+              "stopping) và tăng lượng dữ liệu.")
     page_break(doc)
-
-
-def simple(doc, text):
-    """Dòng 'Hiểu đơn giản' ngay dưới công thức."""
-    para(doc, f"**→ Hiểu đơn giản:** {text}", indent=False)
 
 
 def chapter2(doc, fig_arch):
     doc.add_heading("CHƯƠNG 2: MẠNG NƠ-RON PERCEPTRON NHIỀU LỚP (MLP) VÀ BÀI TOÁN GỢI Ý", 1)
     doc.add_heading("2.1 Perceptron", 2)
+    para(doc, "Perceptron là mô hình một nơ-ron nhân tạo. Nơ-ron nhận vector đầu vào x, tính tổng có trọng số với vector "
+              "trọng số w và độ lệch b, sau đó đưa qua hàm kích hoạt:")
     equation(doc, "z = wᵀx + b,        ŷ = σ(z) = 1 / (1 + e⁻ᶻ)", "2.1")
-    simple(doc, "một nơ-ron nhân mỗi đầu vào với một trọng số, cộng lại, rồi đưa qua hàm sigmoid σ để ra xác suất từ 0 "
-                "đến 1. Perceptron chỉ tách được dữ liệu bằng một đường thẳng (siêu phẳng), nên không giải được những "
-                "bài như XOR.")
+    para(doc, "Trong đó hàm sigmoid σ ánh xạ z về khoảng (0, 1), nên ŷ được hiểu là xác suất thuộc lớp dương. Siêu "
+              "phẳng wᵀx + b = 0 chia không gian đầu vào thành hai miền, do đó perceptron chỉ phân tách được dữ liệu tách "
+              "được tuyến tính. Bài toán XOR (Bảng 2.1) là ví dụ kinh điển perceptron đơn không giải được, vì không tồn "
+              "tại đường thẳng nào tách các điểm (0, 1), (1, 0) khỏi (0, 0), (1, 1).")
+    table(doc, ["x₁", "x₂", "XOR"], [["0", "0", "0"], ["0", "1", "1"], ["1", "0", "1"], ["1", "1", "0"]],
+          widths=[3, 3, 3], caption="Bảng 2.1: Bài toán XOR")
+
     doc.add_heading("2.2 Mạng nơ-ron perceptron nhiều lớp (MLP)", 2)
-    equation(doc, "a⁽ˡ⁾ = ReLU( W⁽ˡ⁾ a⁽ˡ⁻¹⁾ + b⁽ˡ⁾ ),    ReLU(z) = max(0, z)", "2.2")
-    simple(doc, "ghép nhiều tầng nơ-ron nối tiếp, mỗi tầng ẩn dùng hàm ReLU (giữ số dương, đổi số âm thành 0). Nhờ các "
-                "tầng ẩn, MLP học được quan hệ phi tuyến mà perceptron đơn không học được.")
-    para(doc, "**Hàm mất mát** cho bài toán phân loại nhị phân là binary cross-entropy:", indent=False)
-    equation(doc, "L = −[ y·log ŷ + (1 − y)·log(1 − ŷ) ]", "2.3")
-    simple(doc, "đoán đúng và tự tin thì L nhỏ, đoán sai thì L lớn.")
-    para(doc, "**Huấn luyện**:", indent=False)
+    para(doc, "Để biểu diễn các quan hệ không tách được tuyến tính, MLP ghép nhiều tầng nơ-ron nối tiếp: tầng đầu vào, "
+              "một hoặc nhiều tầng ẩn và tầng đầu ra. Đầu ra của tầng l được tính từ đầu ra tầng trước:")
+    equation(doc, "a⁽ˡ⁾ = ReLU( W⁽ˡ⁾ a⁽ˡ⁻¹⁾ + b⁽ˡ⁾ ),        ReLU(z) = max(0, z)", "2.2")
+    para(doc, "Hàm kích hoạt ReLU được dùng ở các tầng ẩn vì tính toán đơn giản và hạn chế hiện tượng gradient tiêu biến; "
+              "tầng đầu ra dùng sigmoid để cho xác suất. Với bài toán phân loại nhị phân, hàm mất mát là binary "
+              "cross-entropy:")
+    equation(doc, "L = −(1/N) Σ [ y·log ŷ + (1 − y)·log(1 − ŷ) ]", "2.3")
+    para(doc, "Hàm mất mát này phạt nặng các dự đoán sai với độ tin cậy cao, và tương ứng với cực đại hóa likelihood của "
+              "mô hình Bernoulli trên nhãn.")
+    para(doc, "**Thuật toán huấn luyện.** Tham số được học bằng lan truyền ngược kết hợp gradient descent:", indent=False)
     bullets(doc, [
-        "Mỗi lần lấy một nhóm nhỏ ví dụ (mini-batch), tính ŷ và loss L.",
-        "**Lan truyền ngược** tính xem mỗi trọng số cần tăng hay giảm bao nhiêu để L nhỏ đi.",
-        "Cập nhật trọng số bằng **Adam** (một dạng gradient descent tự điều chỉnh bước đi).",
-        "Chống học thuộc (overfitting) bằng **điều chuẩn L2** (phạt trọng số quá lớn) và **early stopping** (dừng khi "
-        "kết quả trên tập validation không tốt lên nữa).",
-    ])
+        "Lan truyền thuận: tính đầu ra ŷ qua từng tầng.",
+        "Tính hàm mất mát L.",
+        "Lan truyền ngược: áp dụng quy tắc đạo hàm hàm hợp từ tầng cuối về tầng đầu để tính gradient ∂L/∂θ của mọi "
+        "tham số. Với sigmoid kết hợp cross-entropy, gradient tại đầu ra có dạng ∂L/∂z = ŷ − y.",
+        "Cập nhật tham số θ ← θ − η·∂L/∂θ với tốc độ học η. Đề tài sử dụng thuật toán Adam (Kingma & Ba, 2015), một "
+        "biến thể của gradient descent có tốc độ học thích nghi theo từng tham số.",
+    ], style="List Number")
+    para(doc, "Dữ liệu được chia thành các mini-batch 256 mẫu; một lượt duyệt hết dữ liệu gọi là một epoch. Trọng số các "
+              "tầng được khởi tạo theo phương pháp Xavier (Glorot & Bengio, 2010) với độ lệch bằng 0. Để chống "
+              "overfitting, đề tài sử dụng điều chuẩn L2 và early stopping theo kết quả trên tập validation.")
 
     doc.add_heading("2.3 Hệ gợi ý và lọc cộng tác", 2)
-    para(doc, "Hệ gợi ý học sở thích của từng người để đề xuất sản phẩm họ có khả năng quan tâm. **Lọc cộng tác** dựa "
-              "trên giả thuyết: khách có lịch sử giống nhau thì sở thích giống nhau. Dữ liệu của website cho thuê là "
-              "**phản hồi ngầm**: chỉ biết khách đã thuê mẫu nào (y = 1); các mẫu chưa thuê (y = 0) không hẳn là không "
-              "thích. Vì vậy với mỗi lượt thuê, nhóm lấy ngẫu nhiên 4 mẫu khách chưa thuê làm ví dụ y = 0 (lấy mẫu âm).")
-    para(doc, "Mỗi khách u và mỗi trang phục i được biểu diễn bằng một vector số học được (**embedding**) p_u và q_i. "
-              "Qua huấn luyện, khách có gu giống nhau sẽ có vector gần nhau.")
+    para(doc, "Hệ gợi ý (recommender system) là hệ thống dự đoán mức độ quan tâm của người dùng đối với sản phẩm và đề "
+              "xuất những sản phẩm phù hợp nhất. Có ba hướng tiếp cận chính (Bảng 2.2).")
+    table(doc, ["Phương pháp", "Ý tưởng", "Ưu điểm", "Hạn chế"], [
+        ["Dựa trên nội dung", "Gợi ý sản phẩm tương tự sản phẩm người dùng đã thích", "Không cần dữ liệu người dùng khác",
+         "Gợi ý ít đa dạng"],
+        ["Lọc cộng tác", "Người dùng có lịch sử giống nhau thì có sở thích giống nhau", "Khám phá được sở thích ẩn",
+         "Cần nhiều dữ liệu, khó với người dùng mới"],
+        ["Kết hợp", "Lọc cộng tác bổ sung thông tin người dùng và sản phẩm", "Tận dụng ưu điểm của cả hai",
+         "Mô hình phức tạp hơn"],
+    ], widths=[3.2, 5, 3.8, 4], caption="Bảng 2.2: Các phương pháp xây dựng hệ gợi ý")
+    para(doc, "Đề tài theo hướng kết hợp: lọc cộng tác bằng mạng nơ-ron, bổ sung số đo cơ thể của khách và thuộc tính "
+              "trang phục.")
+    para(doc, "Dữ liệu của website cho thuê là phản hồi ngầm (implicit feedback): chỉ quan sát được khách đã thuê trang "
+              "phục nào (y_ui = 1); giá trị y_ui = 0 nghĩa là chưa quan sát, không đồng nghĩa với không thích. Do chỉ có "
+              "mẫu dương, đề tài sử dụng kỹ thuật lấy mẫu âm (negative sampling): với mỗi lượt thuê, chọn ngẫu nhiên 4 "
+              "trang phục khách chưa thuê làm mẫu nhãn 0, lấy lại ở mỗi epoch.")
+    para(doc, "Mỗi khách u và trang phục i được biểu diễn bằng vector embedding p_u, q_i ∈ ℝᵏ. Về bản chất, embedding là "
+              "một lớp tuyến tính nhận đầu vào là vector one-hot của khách hoặc trang phục; các vector này được học đồng "
+              "thời với mô hình.")
 
     doc.add_heading("2.4 Áp dụng MLP cho bài toán gợi ý: mô hình NCF", 2)
-    para(doc, "Mô hình Neural Collaborative Filtering (NCF) (He và cộng sự, 2017) dùng chính perceptron và MLP để dự đoán "
-              "xác suất ŷ_ui khách u thuê trang phục i:")
-    para(doc, "**GMF** (một perceptron):", indent=False)
+    para(doc, "Neural Collaborative Filtering (NCF) (He và cộng sự, 2017) mô hình hóa xác suất ŷ_ui khách u thuê trang "
+              "phục i bằng mạng nơ-ron, gồm ba mô hình.")
+    para(doc, "**GMF (Generalized Matrix Factorization)**:", indent=False)
     equation(doc, "ŷ_ui = σ( hᵀ (p_u ⊙ q_i) )", "2.4")
-    simple(doc, "nhân từng cặp số của vector khách và vector trang phục rồi đưa qua một nơ-ron sigmoid.")
+    para(doc, "Trong đó ⊙ là tích từng phần tử. GMF là một perceptron trên vector p_u ⊙ q_i; khi h là vector toàn số 1 "
+              "và bỏ hàm σ, GMF trở về phương pháp phân rã ma trận truyền thống. GMF vẫn là mô hình tuyến tính.")
     para(doc, "**MLP**:", indent=False)
-    equation(doc, "z₀ = [p_u ; q_i],    zₗ = ReLU(Wₗ zₗ₋₁ + bₗ),    ŷ_ui = σ(hᵀ z_L)", "2.5")
-    simple(doc, "nối hai vector rồi cho đi qua 4 tầng ẩn (64 → 32 → 16 → 8 nơ-ron).")
-    para(doc, "**NeuMF**:", indent=False)
-    equation(doc, "ŷ_ui = σ( hᵀ [ kết quả GMF ; kết quả MLP ] )", "2.6")
-    simple(doc, "chạy cả GMF và MLP rồi ghép kết quả, tận dụng ưu điểm của cả hai. Có thể khởi tạo NeuMF từ GMF và MLP "
-                "đã train (pre-training).")
+    equation(doc, "z₀ = [p'_u ; q'_i],    zₗ = ReLU(Wₗ zₗ₋₁ + bₗ),    ŷ_ui = σ(hᵀ z_L)", "2.5")
+    para(doc, "Nhánh MLP dùng bộ embedding riêng, nối hai vector rồi đưa qua bốn tầng ẩn dạng tháp 64 → 32 → 16 → 8 nơ-ron, "
+              "cho phép học quan hệ phi tuyến giữa khách và trang phục.")
+    para(doc, "**NeuMF (Neural Matrix Factorization)**:", indent=False)
+    equation(doc, "ŷ_ui = σ( hᵀ [ p_u ⊙ q_i ; z_L ] )", "2.6")
+    para(doc, "NeuMF chạy song song GMF và MLP, nối vector đầu ra của hai nhánh rồi đưa qua một nơ-ron sigmoid, kết hợp "
+              "tính tuyến tính của GMF và khả năng biểu diễn phi tuyến của MLP. Theo bài báo gốc, NeuMF có thể được khởi "
+              "tạo từ GMF và MLP đã huấn luyện (pre-training), với tầng đầu ra h = [α·h_GMF ; (1 − α)·h_MLP], α = 0,5. "
+              "Kiến trúc tổng thể được trình bày ở Hình 2.1.")
     figure(doc, fig_arch, "Hình 2.1: Kiến trúc NeuMF và phần mở rộng số đo (khung vàng)", 15)
 
     doc.add_heading("2.5 Mở rộng của đề tài", 2)
-    bullets(doc, [
-        "**Thêm số đo cơ thể**: chiều cao, cân nặng, 3 vòng và dáng người suy ra từ chúng (Bảng 2.1), cùng loại trang "
-        "phục, được đưa vào đầu vào của MLP. Số đo được chuẩn hóa về cùng thang (trừ trung bình, chia độ lệch chuẩn).",
-        "**Khách mới (fold-in)**: khách mới chưa có vector p_u. Nhóm giữ nguyên mô hình đã train và chỉ học vector của "
-        "khách mới bằng lan truyền ngược, từ số đo và vài mẫu khách chọn (khoảng nửa giây).",
-        "**Gợi ý phối đồ**: coi như khách đã chọn món chính, học lại vector khách, rồi chỉ xếp hạng các phụ kiện và lấy "
-        "2 món đầu.",
-    ])
+    doc.add_heading("2.5.1 Bổ sung số đo cơ thể", 3)
+    para(doc, "NCF gốc chỉ sử dụng mã định danh nên không có thông tin về vóc dáng của khách. Đề tài nối thêm vector đặc "
+              "trưng khách x_u và vector đặc trưng trang phục x_i vào đầu vào của nhánh MLP:")
+    equation(doc, "z₀ = [ p'_u ; q'_i ; x_u ; x_i ]", "2.7")
+    para(doc, "Đặc trưng khách gồm chiều cao, cân nặng, ba vòng (chuẩn hóa z-score, giá trị thiếu thay bằng trung bình) "
+              "và các nhãn dáng người suy ra theo Bảng 2.3 (biểu diễn bằng embedding 4 chiều). Đặc trưng trang phục gồm "
+              "loại, dịp mặc và giá thuê. Phần mở rộng giúp mô hình hiểu được khách có ít lịch sử và học được quan hệ "
+              "giữa vóc dáng với loại trang phục.")
     table(doc, ["Nhãn", "Cách tính", "Các mức"], [
         ["Vóc dáng", "Chiều cao", "Nhỏ nhắn (< 155 cm), trung bình (155–165 cm), cao (≥ 165 cm)"],
         ["Thể trạng", "BMI = cân nặng / chiều cao² (chuẩn châu Á)", "Mảnh mai (< 18,5), cân đối (18,5–23), đầy đặn (≥ 23)"],
-        ["Dáng 3 vòng", "So sánh vòng ngực, eo, hông",
-         "Quả lê (hông lớn hơn ngực > 5 cm), tam giác ngược (ngực lớn hơn hông > 5 cm), đồng hồ cát (eo nhỏ rõ rệt), "
-         "quả táo (eo gần bằng ngực, hông), chữ nhật (còn lại)"],
-    ], widths=[3, 5, 8], caption="Bảng 2.1: Quy tắc suy ra dáng người")
+        ["Dáng 3 vòng", "Tỉ lệ vòng ngực, eo, hông",
+         "Quả lê (hông − ngực > 5 cm), tam giác ngược (ngực − hông > 5 cm), đồng hồ cát (eo / trung bình ngực, hông ≤ "
+         "0,75), quả táo (≥ 0,85), chữ nhật (còn lại)"],
+    ], widths=[3, 5, 8], caption="Bảng 2.3: Quy tắc suy ra dáng người")
+    doc.add_heading("2.5.2 Gợi ý cho khách mới (fold-in)", 3)
+    para(doc, "Khách mới chưa có trong dữ liệu huấn luyện nên chưa có embedding (bài toán khởi động lạnh). Kỹ thuật fold-in "
+              "giữ nguyên toàn bộ tham số Θ của mô hình đã huấn luyện và chỉ học hai vector của khách mới:")
+    equation(doc, "(p_new, p'_new) = argmin  L_BCE(mẫu khách chọn = 1, mẫu ngẫu nhiên = 0) + λ‖p − p̄‖²", "2.8")
+    para(doc, "Trong đó p̄ là vector trung bình của mọi khách, dùng làm điểm khởi tạo và điều chuẩn. Bài toán tối ưu này "
+              "dùng cùng hàm mất mát, lan truyền ngược và Adam như khi huấn luyện, chạy 150 bước (khoảng 0,5 giây). Khi "
+              "khách chưa chọn mẫu nào, gợi ý vẫn được cá nhân hóa nhờ đặc trưng số đo x_u.")
+    doc.add_heading("2.5.3 Gợi ý phối đồ", 3)
+    para(doc, "Để gợi ý phụ kiện đi kèm, hệ thống coi như khách đã chọn trang phục chính, thực hiện fold-in lại với trang "
+              "phục đó, sau đó chỉ xếp hạng trên tập phụ kiện và chọn hai phụ kiện có điểm cao nhất. Phụ kiện được chọn "
+              "vì vậy phụ thuộc cả sở thích của khách lẫn trang phục chính.")
 
-    doc.add_heading("2.6 Đánh giá chất lượng gợi ý", 2)
-    equation(doc, "HR@10 = số khách có mẫu thật nằm trong 10 gợi ý / tổng số khách", "2.7")
-    simple(doc, "tỉ lệ khách được gợi ý trúng. Nhóm còn dùng NDCG@10, cùng ý nghĩa nhưng cho điểm cao hơn khi mẫu "
-                "đúng đứng ở vị trí đầu danh sách.")
+    doc.add_heading("2.6 Độ đo đánh giá", 2)
+    para(doc, "Gọi r_u là hạng của trang phục thật trong danh sách gợi ý cho khách u (r_u = 0 là đứng đầu):")
+    equation(doc, "HR@K = (1/|U|) Σ_u 𝟙[r_u < K],        NDCG@K = (1/|U|) Σ_u 𝟙[r_u < K] / log₂(r_u + 2)", "2.9")
+    para(doc, "HR@10 (Hit Ratio) là tỉ lệ khách có trang phục thật nằm trong 10 gợi ý đầu. NDCG@10 (Normalized Discounted "
+              "Cumulative Gain) có xét thêm vị trí, cho điểm cao hơn khi trang phục thật đứng ở đầu danh sách. Đề tài "
+              "đánh giá theo hai cách: sampled, xếp hạng trang phục thật giữa 99 mẫu âm ngẫu nhiên như bài báo gốc; và "
+              "full-ranking, xếp hạng giữa toàn bộ trang phục khách chưa thuê, sát với thực tế hơn (Krichene & Rendle, "
+              "2020).")
 
     doc.add_heading("2.7 Ưu, nhược điểm", 2)
     para(doc, "**Ưu điểm**:", indent=False)
     bullets(doc, [
         "Học được quan hệ phi tuyến giữa khách và sản phẩm nhờ các tầng ẩn.",
-        "Chỉ cần dữ liệu lượt thuê mà website có sẵn; dễ thêm đặc trưng như số đo cơ thể.",
+        "Chỉ cần dữ liệu phản hồi ngầm sẵn có trên website.",
+        "Dễ mở rộng thêm đặc trưng người dùng và sản phẩm vào nhánh MLP.",
     ])
     para(doc, "**Nhược điểm**:", indent=False)
     bullets(doc, [
-        "Cần nhiều dữ liệu; trên dữ liệu thưa dễ overfit và có thể thua cách gợi ý đơn giản nếu không dò tham số.",
-        "Khách hoặc sản phẩm mới chưa có vector, phải xử lý thêm (fold-in).",
+        "Cần lượng dữ liệu lớn; trên dữ liệu thưa dễ overfit và có thể kém phương pháp đơn giản nếu không tinh chỉnh tham số.",
+        "Người dùng và sản phẩm mới chưa có embedding, cần kỹ thuật bổ sung như fold-in.",
+        "Nhạy với cách khởi tạo và siêu tham số huấn luyện.",
     ])
     page_break(doc)
 
@@ -504,85 +594,158 @@ def chapter3(doc, R):
     after = st.get("sau_khi_loc", {})
     doc.add_heading("CHƯƠNG 3: ÁP DỤNG MLP VÀO BÀI TOÁN GỢI Ý TRANG PHỤC CÁ NHÂN HÓA", 1)
     doc.add_heading("3.1 Mô tả bài toán", 2)
-    para(doc, "Khách vào website cho thuê trang phục nhập số đo, chọn sở thích và (nếu muốn) vài mẫu yêu thích. Hệ "
-              "thống gợi ý những trang phục phù hợp nhất và cách phối với phụ kiện.")
+    para(doc, "Khách hàng truy cập website cho thuê trang phục, cung cấp số đo cơ thể, sở thích và một số mẫu yêu thích. "
+              "Hệ thống cần gợi ý danh sách trang phục phù hợp nhất cùng cách phối phụ kiện.")
     bullets(doc, [
-        "**Input**: lịch sử thuê của các khách; với khách đang dùng web: chiều cao, cân nặng, 3 vòng, dịp mặc, loại "
-        "trang phục, màu yêu thích, tối đa 5 mẫu yêu thích.",
-        "**Output**: danh sách trang phục xếp theo xác suất phù hợp; mẫu phù hợp nhất kèm bộ phối (trang phục + 2 phụ "
-        "kiện).",
+        "**Input**: lịch sử thuê của các khách hàng; với khách đang sử dụng: chiều cao, cân nặng (bắt buộc), ba vòng, "
+        "dịp mặc, loại trang phục, màu yêu thích và tối đa 5 mẫu yêu thích.",
+        "**Output**: danh sách trang phục xếp theo xác suất phù hợp; trang phục phù hợp nhất kèm bộ phối gồm hai phụ kiện.",
     ])
 
     doc.add_heading("3.2 Cài đặt và triển khai", 2)
     doc.add_heading("3.2.1 Môi trường thực nghiệm", 3)
-    bullets(doc, [
-        "Ngôn ngữ Python 3.12; PyTorch (CPU) cài đặt mô hình; numpy, pandas xử lý dữ liệu; matplotlib vẽ biểu đồ.",
-        "Flask cho web demo; dữ liệu sản phẩm đọc từ website CostumeHub (chỉ đọc).",
-        "Máy tính cá nhân Windows 11, không dùng GPU.",
-    ])
+    table(doc, ["Thành phần", "Công cụ", "Vai trò"], [
+        ["Ngôn ngữ", "Python 3.12", "Ngôn ngữ cài đặt"],
+        ["Học sâu", "PyTorch 2.5 (CPU)", "Xây dựng mô hình, tính gradient tự động"],
+        ["Xử lý dữ liệu", "NumPy 2.1, pandas 2.2", "Đọc, làm sạch, chia dữ liệu"],
+        ["Trực quan hóa", "Matplotlib 3.10", "Vẽ biểu đồ kết quả"],
+        ["Web", "Flask 3.1, HTML, CSS, JavaScript", "Xây dựng web demo"],
+        ["Phần cứng", "Máy tính cá nhân Windows 11, không dùng GPU", "Chạy thực nghiệm"],
+    ], widths=[3.5, 6, 6.5], caption="Bảng 3.1: Môi trường thực nghiệm")
+    table(doc, ["Tệp mã nguồn", "Chức năng"], [
+        ["src/data.py", "Đọc dữ liệu, suy ra dáng người, chia train / validation / test, lấy mẫu âm"],
+        ["src/model.py", "Cài đặt GMF, MLP, NeuMF và phần đặc trưng số đo"],
+        ["src/train.py", "Huấn luyện mô hình, early stopping, lưu mô hình"],
+        ["src/metrics.py", "Tính HR@K, NDCG@K"],
+        ["src/run_experiments.py", "Dò siêu tham số, chạy nhiều lần, ablation"],
+        ["src/foldin.py", "Gợi ý cho khách mới và gợi ý phối đồ"],
+        ["web/app.py", "Web demo"],
+        ["tests/smoke_test.py", "Kiểm thử tự động toàn bộ quy trình"],
+    ], widths=[5, 11], caption="Bảng 3.2: Cấu trúc mã nguồn")
+
     doc.add_heading("3.2.2 Dữ liệu", 3)
-    para(doc, "**Rent the Runway** (thực nghiệm chính): bộ dữ liệu lượt thuê trang phục thật (Misra, Wan & McAuley, "
-              "2018). Các thuộc tính sử dụng: mã khách, mã trang phục, ngày thuê, dáng người, chiều cao, cân nặng, vòng "
-              "ngực, tuổi, loại trang phục.")
+    para(doc, "**Bộ dữ liệu Rent the Runway** được dùng cho thực nghiệm chính. Đây là dữ liệu lượt thuê trang phục thật của "
+              "dịch vụ cho thuê trang phục Rent the Runway (Hoa Kỳ), được Misra, Wan và McAuley (2018) công bố. Các thuộc "
+              "tính sử dụng được mô tả trong Bảng 3.3.", indent=False)
+    table(doc, ["Thuộc tính", "Ý nghĩa", "Cách sử dụng"], [
+        ["user_id, item_id", "Mã khách, mã trang phục", "Cặp tương tác (khách, trang phục)"],
+        ["review_date", "Ngày thuê", "Sắp xếp theo thời gian để chia dữ liệu"],
+        ["body type", "Dáng người", "Đặc trưng phân loại của khách"],
+        ["height, weight, bust size, age", "Chiều cao, cân nặng, vòng ngực, tuổi", "Đặc trưng số của khách"],
+        ["category", "Loại trang phục", "Đặc trưng phân loại của trang phục"],
+    ], widths=[4.5, 5.5, 6], caption="Bảng 3.3: Các thuộc tính sử dụng")
     if st:
         table(doc, ["Chỉ số", "Giá trị"], [
             ["Số lượt thuê (sau khi bỏ trùng)", f"{st['tuong_tac']:,}".replace(",", ".")],
             ["Số khách / số trang phục", f"{st['khach']:,} / {st['trang_phuc']:,}".replace(",", ".")],
             ["Tỉ lệ khách có ≥ 3 lượt thuê", f"{st['ti_le_khach_co_>=3_luot']:.1%}".replace(".", ",")],
-            ["Tỉ lệ lượt thuê của 10% mẫu phổ biến nhất",
+            ["Tỉ lệ lượt thuê của 10% trang phục phổ biến nhất",
              f"{st['ti_le_luot_thue_cua_10%_trang_phuc_pho_bien_nhat']:.1%}".replace(".", ",")],
-        ], widths=[10, 6], caption="Bảng 3.1: Thống kê bộ dữ liệu Rent the Runway")
+        ], widths=[10, 6], caption="Bảng 3.4: Thống kê bộ dữ liệu Rent the Runway")
         figure(doc, os.path.join(R["fig"], "data_stats.png"),
-               "Hình 3.1: Số lượt thuê mỗi khách (trái) và độ phổ biến trang phục (phải)", 14)
-        para(doc, "Phần lớn khách chỉ thuê vài lần, và một số ít mẫu chiếm phần lớn lượt thuê, nên cách \"gợi ý mẫu phổ "
-                  "biến nhất\" là mốc so sánh khá mạnh.")
-    para(doc, "**Tiền xử lý**:", indent=False)
+               "Hình 3.1: Phân bố số lượt thuê mỗi khách (trái) và độ phổ biến trang phục (phải)", 14)
+        para(doc, "Dữ liệu có hai đặc điểm ảnh hưởng lớn tới kết quả. Thứ nhất, dữ liệu rất thưa: phần lớn khách chỉ có 1–2 "
+                  "lượt thuê. Thứ hai, độ phổ biến có dạng đuôi dài: một số ít trang phục chiếm phần lớn lượt thuê. Do đó "
+                  "phương pháp gợi ý theo độ phổ biến là mốc so sánh mạnh.")
+    para(doc, "**Tiền xử lý dữ liệu**:", indent=False)
     bullets(doc, [
-        f"Bỏ lượt thuê trùng; giữ khách có ít nhất {after.get('min_interactions', 3)} lượt.",
-        "Chia theo thời gian: lượt thuê cuối của mỗi khách làm test, kế cuối làm validation, còn lại để train.",
-        "Đổi đơn vị số đo (feet-inch, lbs → số), chuẩn hóa về cùng thang; giá trị thiếu thay bằng trung bình.",
+        "Loại bỏ lượt thuê trùng: một khách thuê lại cùng trang phục chỉ tính một tương tác.",
+        f"Chỉ giữ khách có ít nhất {after.get('min_interactions', 3)} lượt thuê, để mỗi khách có dữ liệu cho cả ba tập.",
+        "Chia leave-one-out theo thời gian: lượt thuê cuối cùng của mỗi khách làm tập test, lượt kế cuối làm tập "
+        "validation, còn lại làm tập train. Cách chia này mô phỏng đúng tình huống thực tế là dự đoán lần thuê tiếp theo "
+        "từ lịch sử.",
+        "Chuyển đổi số đo: chiều cao từ dạng feet-inch sang inch, cân nặng bỏ đơn vị lbs, vòng ngực dạng 34d tách thành "
+        "số đo 34 và cỡ cup d; chuẩn hóa z-score; giá trị thiếu thay bằng trung bình.",
     ])
-    para(doc, "**Dữ liệu cho web demo**: 80 sản phẩm còn cho thuê của CostumeHub (66 áo dài, váy tiệc và 14 phụ kiện) "
-              "kèm ảnh. Vì website mới có 1 khách có lịch sử thuê, nhóm sinh 300 khách mô phỏng thuộc 7 nhóm gu, mỗi "
-              "khách 4–10 lượt thuê và có chiều cao, cân nặng, 3 vòng theo phân bố riêng của từng nhóm. Quy luật này là "
-              "giả định, chỉ dùng để kiểm chứng mô hình và chạy demo.")
-    doc.add_heading("3.2.3 Huấn luyện", 3)
-    for i, s in enumerate([
-        "Lấy các cặp (khách, trang phục) đã thuê làm ví dụ y = 1; mỗi epoch lấy thêm 4 mẫu chưa thuê làm ví dụ y = 0.",
-        "Khởi tạo vector khách, vector trang phục và trọng số các tầng.",
-        "Với từng mini-batch 256 ví dụ: tính ŷ, tính loss, lan truyền ngược, cập nhật trọng số bằng Adam.",
-        "Cuối mỗi epoch: đánh giá trên tập validation, lưu mô hình tốt nhất; dừng nếu 3 epoch liền không cải thiện.",
-        "Gợi ý: tính ŷ với mọi trang phục khách chưa thuê, sắp xếp giảm dần, lấy 10 mẫu đầu.",
-    ], 1):
-        para(doc, f"Bước {i}: {s}", indent=False)
+    para(doc, "**Dữ liệu cho web demo** gồm 80 sản phẩm còn cho thuê của website CostumeHub (38 áo dài, 28 váy tiệc, 14 phụ "
+              "kiện) với ảnh, giá và dịp mặc. Do website mới có một khách có lịch sử thuê, nhóm sinh 300 khách mô phỏng "
+              "thuộc 7 nhóm sở thích; mỗi khách có 4–10 lượt thuê (85% đúng sở thích của nhóm) và số đo sinh theo phân "
+              "bố riêng của nhóm (Bảng 3.5). Quy luật này là giả định, chỉ dùng để kiểm chứng mô hình và vận hành demo; "
+              "kết luận về chất lượng mô hình dựa trên dữ liệu Rent the Runway.", indent=False)
+    table(doc, ["Nhóm sở thích", "Chiều cao trung bình", "Cân nặng trung bình"], [
+        ["Áo dài cưới hỏi", "157 cm", "52 kg"], ["Áo dài kỷ yếu", "156 cm", "45 kg"],
+        ["Áo dài Tết, lễ hội", "155 cm", "53 kg"], ["Áo dài chụp ảnh, du lịch", "160 cm", "48 kg"],
+        ["Váy dạ tiệc, sự kiện", "166 cm", "54 kg"], ["Váy chụp ảnh, du lịch", "162 cm", "50 kg"],
+        ["Váy dự cưới", "158 cm", "60 kg"],
+    ], widths=[6, 5, 5], caption="Bảng 3.5: Các nhóm khách mô phỏng (độ lệch chuẩn 5 cm và 6 kg)")
+
+    doc.add_heading("3.2.3 Huấn luyện mô hình", 3)
+    para(doc, "Quy trình huấn luyện mỗi mô hình gồm các bước:")
+    bullets(doc, [
+        "Tạo mẫu dương từ các cặp (khách, trang phục) đã thuê; mỗi epoch lấy 4 mẫu âm cho mỗi mẫu dương.",
+        "Khởi tạo embedding theo phân phối chuẩn và trọng số các tầng theo phương pháp Xavier.",
+        "Với mỗi mini-batch 256 mẫu: lan truyền thuận, tính hàm mất mát, lan truyền ngược, cập nhật tham số bằng Adam.",
+        "Cuối mỗi epoch: đánh giá NDCG@10 trên tập validation, lưu mô hình tốt nhất; dừng nếu 3 epoch liên tiếp không "
+        "cải thiện.",
+        "Đánh giá mô hình tốt nhất trên tập test.",
+    ], style="List Number")
+    table(doc, ["Tham số", "Giá trị"], [
+        ["Kích thước embedding GMF / MLP", "16 / 32 + 32"],
+        ["Tầng ẩn MLP", "64 → 32 → 16 → 8, ReLU"],
+        ["Số mẫu âm cho mỗi mẫu dương", "4"],
+        ["Kích thước mini-batch", "256"],
+        ["Số epoch tối đa / patience", "30 / 3"],
+        ["Tốc độ học (dò)", "0,0005; 0,001; 0,005"],
+        ["Hệ số điều chuẩn L2 (dò)", "0; 10⁻⁵"],
+        ["Số lần chạy với khởi tạo khác nhau", "3"],
+    ], widths=[8, 8], caption="Bảng 3.6: Tham số huấn luyện")
+    para(doc, "Mỗi mô hình được thử 6 tổ hợp tốc độ học và hệ số điều chuẩn; tổ hợp có NDCG@10 cao nhất trên tập "
+              "validation được chọn, sau đó mô hình được chạy 3 lần với khởi tạo khác nhau và báo cáo kết quả trung bình. "
+              "Toàn bộ thực nghiệm mất khoảng 2–3 giờ trên CPU.")
 
     doc.add_heading("3.3 Kết quả thực nghiệm", 2)
     results_section(doc, R)
 
     doc.add_heading("3.4 Web demo", 2)
-    para(doc, "Trang hai cột. Cột trái: số đo (hiện ngay dáng người suy ra) và sở thích: dịp mặc, loại trang phục, màu "
-              "yêu thích. Cột phải: (1) lưới mẫu để khách chọn tối đa 5 mẫu thích; (2) **lookbook**: mẫu phù hợp nhất "
-              "hiện ảnh lớn với điểm phù hợp, lý do và **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện, tổng giá); các "
-              "mẫu khác xếp bên dưới. Sở thích dùng để lọc, thứ tự do mô hình xếp. Dữ liệu nhập được kiểm tra (bắt buộc "
-              "chiều cao, cân nặng; tên chỉ gồm chữ cái; số đo trong khoảng hợp lý).")
-    web = os.path.join(ROOT, "report", "figures", "web_demo.png")
-    if os.path.exists(web):
-        figure(doc, web, "Hình 3.4: Lookbook cho khách 166 cm, 52 kg, dáng quả lê, dịp dạ tiệc, đã chọn 2 mẫu", 16)
-    para(doc, "Kiểm tra: hai khách không chọn mẫu nào, chỉ khác số đo, nhận gợi ý khác nhau (khách nhỏ nhắn nhận áo dài "
-              "trắng, khách cao nhận váy maxi, đầm), cho thấy số đo thực sự tác động tới gợi ý.")
+    para(doc, "Web demo được xây dựng bằng Flask, sử dụng sản phẩm và giao diện màu sắc của website CostumeHub. Quy trình "
+              "sử dụng gồm các bước:")
+    bullets(doc, [
+        "Khách nhập số đo; trang hiển thị ngay dáng người suy ra theo Bảng 2.3.",
+        "Khách chọn sở thích: dịp mặc, loại trang phục và màu yêu thích.",
+        "Bước 1 (Hình 3.4): khách chọn tối đa 5 mẫu yêu thích trong danh sách đã lọc theo sở thích.",
+        "Khi khách chọn xem lookbook, máy chủ thực hiện fold-in để học vector của khách, tính điểm cho mọi trang phục, "
+        "lọc theo sở thích và lấy 9 trang phục có điểm cao nhất.",
+        "Bước 2 (Hình 3.5): trang phục phù hợp nhất được hiển thị kèm điểm phù hợp, lý do gợi ý và bộ phối gồm hai phụ "
+        "kiện do mô hình chọn; các trang phục còn lại xếp bên dưới.",
+    ], style="List Number")
+    para(doc, "Dữ liệu nhập được kiểm tra ở cả trình duyệt và máy chủ: tên chỉ gồm chữ cái; chiều cao 130–200 cm; cân nặng "
+              "30–150 kg; ba vòng trong khoảng hợp lý. Dữ liệu sai được thông báo ngay dưới ô nhập và không được gửi tới "
+              "mô hình.")
+    for path, cap in (("web_chon_mau.png", "Hình 3.4: Bước 1, chọn mẫu yêu thích"),
+                      ("web_demo.png", "Hình 3.5: Bước 2, lookbook gợi ý kèm bộ phối")):
+        if os.path.exists(os.path.join(ROOT, "report", "figures", path)):
+            figure(doc, os.path.join(ROOT, "report", "figures", path), cap, 16)
+    para(doc, "Thử nghiệm trên web cho thấy hai khách không chọn mẫu nào, chỉ khác số đo, nhận được hai danh sách gợi ý "
+              "khác nhau: khách nhỏ nhắn được gợi ý chủ yếu áo dài trắng, khách cao được gợi ý chủ yếu váy maxi và đầm. "
+              "Điều này cho thấy nhánh đặc trưng số đo có tác động thực sự tới kết quả gợi ý.")
 
     doc.add_heading("3.5 Vấn đề gặp phải và cách xử lý", 2)
     table(doc, ["Vấn đề", "Nguyên nhân", "Cách xử lý"], [
-        ["MLP gợi ý sai hoàn toàn (0% trúng)", "Tất cả nơ-ron ReLU tầng cuối \"chết\", đầu ra luôn như nhau",
-         "Khởi tạo trọng số Xavier, bias = 0"],
-        ["MLP không học, dừng ở epoch 1", "Vector khởi tạo quá nhỏ, gradient gần bằng 0", "Khởi tạo vector lớn hơn"],
-        ["GMF lần chạy thứ 3 cho 0% trúng", "Điều chuẩn của Adam kéo mọi vector về 0, kể cả vector không dùng trong batch",
-         "Chỉ phạt các vector có trong batch; chạy lại toàn bộ thí nghiệm"],
-        ["Mô hình thua cách gợi ý phổ biến", "Dữ liệu thưa, dùng chung tham số cho mọi mô hình",
-         "Early stopping, dò tham số riêng từng mô hình"],
-        ["Kết quả dao động", "Chỉ chạy 1 lần", "Chạy 3 lần, lấy trung bình"],
-        ["Khách mới không có vector", "Mô hình chỉ biết khách đã có trong dữ liệu train", "Fold-in"],
-    ], widths=[4.5, 6, 5.5], size=11, caption="Bảng 3.4: Các vấn đề và cách xử lý")
+        ["MLP cho HR@10 = 0", "Toàn bộ nơ-ron ReLU ở tầng ẩn cuối không kích hoạt, đầu ra là hằng số",
+         "Khởi tạo Xavier, độ lệch bằng 0"],
+        ["MLP dừng ở epoch 1", "Embedding khởi tạo quá nhỏ, gradient gần bằng 0", "Tăng độ lệch chuẩn khởi tạo embedding"],
+        ["GMF ở một lần chạy cho HR@10 = 0", "Weight decay của Adam kéo mọi embedding về 0, kể cả embedding không có "
+         "trong mini-batch", "Chỉ điều chuẩn embedding có trong mini-batch; chạy lại toàn bộ thực nghiệm"],
+        ["Mô hình kém phương pháp phổ biến", "Dữ liệu thưa, dùng chung siêu tham số",
+         "Early stopping, dò siêu tham số riêng từng mô hình"],
+        ["Kết quả dao động giữa các lần chạy", "Chỉ chạy một lần", "Chạy 3 lần, báo cáo trung bình"],
+        ["Khách mới không có embedding", "NCF chỉ biết khách có trong dữ liệu huấn luyện", "Kỹ thuật fold-in"],
+        ["Trang phục chưa có lượt thuê không được gợi ý", "Mô hình chỉ biết trang phục đã có tương tác",
+         "Đưa mọi trang phục vào mô hình, tính điểm qua đặc trưng trang phục"],
+    ], widths=[4.5, 6, 5.5], size=11, caption="Bảng 3.9: Các vấn đề và cách xử lý")
+    para(doc, "Ba vấn đề đầu tiên đều liên quan tới gradient trong quá trình lan truyền ngược: nơ-ron ReLU không kích hoạt "
+              "làm gradient bằng 0, embedding quá nhỏ làm gradient gần 0, và điều chuẩn không phù hợp kéo tham số về 0.")
+
+    doc.add_heading("3.6 Kiểm thử", 2)
+    para(doc, "Nhóm xây dựng chương trình kiểm thử tự động (tests/smoke_test.py). Chương trình sinh dữ liệu giả có quy luật "
+              "biết trước (khách chia thành 6 nhóm, mỗi nhóm chủ yếu thuê một nhóm trang phục), chạy toàn bộ quy trình và "
+              "kiểm tra các điều kiện:")
+    bullets(doc, [
+        "Mọi mô hình phải vượt rõ rệt phương pháp gợi ý theo độ phổ biến.",
+        "Kết quả full-ranking không vượt kết quả sampled.",
+        "Khách mới chọn 5 mẫu của một nhóm thì ít nhất 6/10 gợi ý fold-in thuộc nhóm đó (kết quả thực tế: 10/10).",
+        "Quy trình chạy nhiều lần và vẽ biểu đồ hoàn thành không lỗi.",
+    ])
     page_break(doc)
 
 
@@ -592,18 +755,12 @@ def pc(x, d=1):
 
 
 def results_section(doc, R):
-    doc.add_heading("3.3.1 Cách đọc kết quả", 3)
-    para(doc, "Với mỗi khách, nhóm giấu lượt thuê cuối cùng rồi cho mô hình gợi ý 10 mẫu. **Tỉ lệ gợi ý trúng** (HR@10) "
-              "là phần trăm khách có mẫu thật sự thuê nằm trong 10 mẫu đó. Ví dụ 36% nghĩa là cứ 100 khách thì 36 khách "
-              "được gợi ý trúng. Có hai mức độ khó:")
-    bullets(doc, [
-        "**Chọn trong 100 mẫu**: mẫu thật lẫn với 99 mẫu ngẫu nhiên (cách đánh giá của bài báo gốc).",
-        "**Chọn trên toàn kho**: mẫu thật lẫn với toàn bộ khoảng 5.800 mẫu. Khó hơn nhiều nên con số nhỏ, dùng để so "
-        "sánh các mô hình với nhau.",
-    ])
-    para(doc, "Mỗi mô hình được thử 6 cấu hình (3 learning rate × 2 mức điều chuẩn), chọn cấu hình tốt nhất trên tập "
-              "validation, rồi chạy 3 lần với khởi tạo khác nhau và lấy trung bình.")
-
+    doc.add_heading("3.3.1 Phương pháp đánh giá", 3)
+    para(doc, "Với mỗi khách trong tập test, mô hình xếp hạng trang phục và lấy 10 trang phục đầu. Kết quả được báo cáo "
+              "bằng tỉ lệ gợi ý trúng HR@10 (mục 2.6) ở hai mức: chọn trong 100 mẫu (trang phục thật cùng 99 mẫu âm ngẫu "
+              "nhiên) và trên toàn kho (khoảng 5.800 trang phục). Mỗi mô hình được chạy 3 lần với cấu hình tốt nhất sau "
+              "khi dò siêu tham số; bảng kết quả là giá trị trung bình. Phương pháp gợi ý theo độ phổ biến (luôn gợi ý "
+              "các trang phục được thuê nhiều nhất) được dùng làm mốc so sánh.")
     doc.add_heading("3.3.2 So sánh các mô hình", 3)
     S = R["summary"]
     main = S[S.group == "main"] if S is not None else None
@@ -614,7 +771,7 @@ def results_section(doc, R):
                  f"**{pc(r['test_full_HR@10_mean'], 2)}**" if i == b2 else pc(r["test_full_HR@10_mean"], 2)]
                 for i, r in main.iterrows()]
         table(doc, ["Mô hình", "Gợi ý trúng (chọn trong 100 mẫu)", "Gợi ý trúng (trên toàn kho)"], rows,
-              widths=[5, 5.5, 5.5], caption="Bảng 3.2: Tỉ lệ gợi ý trúng trong 10 mẫu (trung bình 3 lần chạy; in đậm: cao nhất)")
+              widths=[5, 5.5, 5.5], caption="Bảng 3.7: Tỉ lệ gợi ý trúng trong 10 mẫu (trung bình 3 lần chạy; in đậm: cao nhất)")
         figure(doc, os.path.join(R["fig"], "compare_models.png"), "Hình 3.2: So sánh các mô hình", 15)
         discussion_main(doc, main)
     else:
@@ -622,15 +779,16 @@ def results_section(doc, R):
 
     doc.add_heading("3.3.3 Quá trình huấn luyện", 3)
     figure(doc, os.path.join(R["fig"], "learning_curves.png"), "Hình 3.3: Loss và chất lượng trên validation theo epoch", 15)
-    para(doc, "Loss trên tập train giảm đều, nhưng chất lượng trên validation chỉ tăng vài epoch đầu rồi chững lại: mô "
-              "hình bắt đầu học thuộc dữ liệu train (overfitting). Early stopping dừng đúng lúc và giữ lại mô hình tốt nhất.")
+    para(doc, "Hàm mất mát trên tập train giảm đều qua các epoch, trong khi NDCG@10 trên tập validation chỉ tăng ở vài "
+              "epoch đầu rồi chững lại hoặc giảm. Đây là dấu hiệu của overfitting; early stopping dừng huấn luyện và giữ lại "
+              "trọng số tại epoch tốt nhất.")
 
-    doc.add_heading("3.3.4 Ví dụ gợi ý cho một khách", 3)
+    doc.add_heading("3.3.4 Minh họa gợi ý cho một khách hàng", 3)
     case_study(doc, R["run"])
 
     costumehub_results(doc)
 
-    doc.add_heading("3.3.6 Ảnh hưởng của cấu trúc mô hình", 3)
+    doc.add_heading("3.3.6 Ảnh hưởng của cấu trúc mô hình (ablation)", 3)
     res = R["results"]
     items_ = []
     for group, title, unit in (("layers", "Số tầng ẩn của MLP", " tầng"), ("dim", "Kích thước embedding", " chiều"),
@@ -641,24 +799,43 @@ def results_section(doc, R):
         vals = ", ".join(f"{r['name'].split('_')[-1].lstrip('Ldneg')}{unit}: {pc(r['test_HR@10'])}" for _, r in g.iterrows())
         items_.append(f"**{title}**: {vals}.")
     if items_:
-        para(doc, "Tỉ lệ gợi ý trúng (chọn trong 100 mẫu) khi thay đổi từng yếu tố:", indent=False)
+        para(doc, "Ảnh hưởng của từng yếu tố được đánh giá bằng HR@10 (chọn trong 100 mẫu) khi thay đổi yếu tố đó và "
+                  "giữ nguyên các yếu tố còn lại:", indent=False)
         bullets(doc, items_)
-        para(doc, "MLP không có tầng ẩn chỉ là mô hình tuyến tính nên kém nhất; thêm tầng ẩn giúp mô hình học được quan hệ "
-                  "phi tuyến giữa khách và trang phục.")
+        para(doc, "MLP không có tầng ẩn tương đương một perceptron tuyến tính nên cho kết quả thấp nhất; việc thêm tầng "
+                  "ẩn giúp mô hình học được quan hệ phi tuyến giữa khách và trang phục, phù hợp với phân tích ở mục 2.1.")
     else:
         para(doc, "[Chưa có kết quả - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
 
 
 def conclusion(doc):
     doc.add_heading("KẾT LUẬN", 1)
-    para(doc, "Đề tài đã xây dựng hệ thống gợi ý trang phục bằng perceptron và mạng MLP theo cách tổ chức của Neural "
-              "Collaborative Filtering (GMF, MLP, NeuMF, NeuMF có pre-training) và mở rộng thêm số đo cơ thể của khách; đánh giá công bằng trên dữ liệu thuê thật Rent the "
-              "Runway (dò siêu tham số riêng, 3 seed, hai cách đánh giá); giải quyết khách mới bằng fold-in kết hợp số "
-              "đo; gợi ý phụ kiện phối cùng; và xây dựng web demo trên sản phẩm của CostumeHub.")
-    para(doc, "Hạn chế: quy luật số đo - gu trong dữ liệu demo là giả định; mẫu mới thêm vào phải train lại; chưa dùng "
-              "ảnh trang phục và phản hồi vừa size.")
-    para(doc, "Trong thời gian tới, nhóm em sẽ dùng trường fit để gợi ý cả size, thêm đặc trưng ảnh trang phục, thử các mô "
-              "hình mới hơn (LightGCN, mô hình tuần tự) và đánh giá trên khách thật của website.")
+    para(doc, "**Kết quả đạt được**", indent=False)
+    bullets(doc, [
+        "Trình bày cơ sở lý thuyết về học máy, perceptron, mạng nơ-ron nhiều lớp và cách áp dụng cho bài toán gợi ý theo "
+        "mô hình Neural Collaborative Filtering.",
+        "Cài đặt đầy đủ các mô hình GMF, MLP, NeuMF, NeuMF có pre-training, và đề xuất bản mở rộng bổ sung số đo cơ thể "
+        "của khách vào nhánh MLP.",
+        "Xây dựng quy trình đánh giá công bằng trên dữ liệu thuê trang phục thật Rent the Runway: chia dữ liệu theo thời "
+        "gian, dò siêu tham số riêng cho từng mô hình, chạy nhiều lần, đánh giá theo hai cách và so sánh với phương "
+        "pháp gợi ý theo độ phổ biến.",
+        "Giải quyết bài toán khách mới bằng kỹ thuật fold-in kết hợp số đo cơ thể, và gợi ý phụ kiện phối cùng.",
+        "Xây dựng web demo hoàn chỉnh trên sản phẩm thật của website CostumeHub.",
+    ])
+    para(doc, "**Hạn chế**", indent=False)
+    bullets(doc, [
+        "Quy luật giữa số đo và sở thích trong dữ liệu demo là giả định; hệ thống chưa được đánh giá trên khách hàng thật "
+        "của website.",
+        "Trang phục mới thêm vào kho cần huấn luyện lại mô hình mới có embedding.",
+        "Chưa sử dụng hình ảnh trang phục, văn bản đánh giá và thông tin vừa size.",
+    ])
+    para(doc, "**Hướng phát triển**", indent=False)
+    bullets(doc, [
+        "Sử dụng thông tin vừa size (chật, vừa, rộng) để gợi ý cả kích cỡ phù hợp.",
+        "Bổ sung đặc trưng hình ảnh trang phục bằng mạng nơ-ron tích chập (CNN).",
+        "Thử nghiệm các mô hình gợi ý mới hơn như LightGCN và các mô hình tuần tự.",
+        "Tích hợp vào website, huấn luyện lại định kỳ và đánh giá hiệu quả bằng thử nghiệm A/B trên khách hàng thật.",
+    ])
     page_break(doc)
 
 
@@ -718,11 +895,11 @@ def case_study(doc, run):
     if prof is not None and prof["height_in"] == prof["height_in"]:
         who = (f" (dáng {VI_BODY.get(prof['body_type'], prof['body_type'])}, cao {prof['height_in'] * 2.54:.0f} cm"
                + (f", nặng {prof['weight_lbs'] * 0.4536:.0f} kg" if prof["weight_lbs"] == prof["weight_lbs"] else "") + ")")
-    para(doc, f"Lấy một khách trong tập test{who}. Trước đó khách đã thuê {len(ds.train_pos[u])} mẫu: "
+    para(doc, f"Xét một khách trong tập test{who}. Trước đó khách đã thuê {len(ds.train_pos[u])} mẫu: "
               f"{count(ds.train_pos[u])}. Trong 10 mẫu mô hình NeuMF + số đo gợi ý có {count(top)}; mẫu khách thật sự "
               f"thuê lần sau đứng **hạng {top.index(test_item[u]) + 1}**. Mô hình gợi ý đúng nhóm trang phục khách hay "
-              "thuê, đồng thời đưa ra những mẫu cụ thể khách chưa thuê. (Ví dụ được chọn để minh họa, không đại diện "
-              "cho mọi khách.)")
+              "thuê, đồng thời đề xuất các mẫu cụ thể khách chưa thuê. Trường hợp này được chọn để minh họa, không đại "
+              "diện cho toàn bộ khách hàng.")
 
 
 VI_CAT = {"dress": "váy", "gown": "đầm dạ hội", "sheath": "đầm ôm", "jumpsuit": "jumpsuit", "top": "áo",
@@ -738,9 +915,10 @@ def costumehub_results(doc):
         para(doc, "[Chưa có kết quả - chạy python src/foldin.py --eval]", italic=True)
         return
     E = pd.read_csv(path)
-    para(doc, f"Thử trên dữ liệu demo: giấu hẳn {int(E['so_khach'].max())} khách khỏi lúc huấn luyện, coi như khách mới. "
-              "Mô hình chỉ biết số đo và k mẫu khách chọn, rồi đoán những mẫu khách sẽ thuê. Con số là tỉ lệ mẫu khách "
-              "thật sự thuê nằm trong 10 gợi ý.")
+    para(doc, f"Thực nghiệm trên dữ liệu demo: {int(E['so_khach'].max())} khách mô phỏng (30%) được loại khỏi tập huấn "
+              "luyện và coi là khách mới. Với mỗi khách, mô hình chỉ biết số đo và k trang phục đầu tiên trong lịch sử, "
+              "sau đó dự đoán các lượt thuê còn lại. Bảng 3.8 trình bày Recall@10, tức tỉ lệ trang phục khách thực sự thuê "
+              "nằm trong 10 gợi ý, của ba phương pháp: gợi ý theo độ phổ biến, fold-in không dùng số đo và fold-in có số đo.")
     methods = list(dict.fromkeys(E["phuong_phap"]))
     rows = []
     for k, g in E.groupby("k_chon"):
@@ -749,13 +927,14 @@ def costumehub_results(doc):
         rows.append([f"{k} mẫu"] + [f"**{pc(g.loc[m, 'Recall@10'])}**" if m == best else pc(g.loc[m, "Recall@10"])
                                     for m in methods])
     table(doc, ["Khách đã chọn", "Gợi ý phổ biến", "Mô hình không dùng số đo", "Mô hình có số đo"], rows,
-          widths=[3.4, 4.2, 4.2, 4.2], caption="Bảng 3.3: Gợi ý cho khách mới (in đậm: cao nhất)")
+          widths=[3.4, 4.2, 4.2, 4.2], caption="Bảng 3.8: Gợi ý cho khách mới (in đậm: cao nhất)")
     g0 = E[E.k_chon == E.k_chon.min()].set_index("phuong_phap")
-    para(doc, f"Khi khách **chưa chọn mẫu nào**, chỉ mô hình có số đo vượt được gợi ý phổ biến "
-              f"({pc(g0.loc[methods[2], 'Recall@10'])} so với {pc(g0.loc[methods[0], 'Recall@10'])}): số đo giúp đúng "
-              "lúc khách chưa có thông tin nào khác. Khách chọn càng nhiều mẫu thì mô hình càng hiểu gu. Lưu ý quy luật "
-              "số đo - gu trong dữ liệu demo là giả định, nên kết quả này chứng minh cách làm hoạt động đúng; hiệu quả "
-              "trên dữ liệu thật xem Bảng 3.2.")
+    para(doc, f"Khi khách chưa chọn trang phục nào, chỉ mô hình có số đo vượt được phương pháp gợi ý theo độ phổ biến "
+              f"({pc(g0.loc[methods[2], 'Recall@10'])} so với {pc(g0.loc[methods[0], 'Recall@10'])}), cho thấy số đo cơ "
+              "thể có giá trị nhất khi khách chưa có thông tin nào khác. Khi số trang phục khách chọn tăng, chất lượng gợi "
+              "ý của fold-in tăng theo. Do quy luật giữa số đo và sở thích trong dữ liệu demo là giả định, kết quả này "
+              "chứng minh cơ chế hoạt động đúng; hiệu quả "
+              "trên dữ liệu thật được trình bày ở Bảng 3.7.")
 
 
 def discussion_main(doc, main):
@@ -765,7 +944,7 @@ def discussion_main(doc, main):
     best = max(models, key=hr)
     pts = []
     pts.append(f"Mô hình tốt nhất là **{NAMES[best]}**: gợi ý trúng {pc(hr(best))} khách, so với {pc(hr('pop'))} "
-               "của cách gợi ý mẫu phổ biến nhất.")
+               "của phương pháp gợi ý theo độ phổ biến.")
     for base, ext in (("mlp", "mlp_f"), ("neumf", "neumf_f")):
         if base in m.index and ext in m.index:
             better = hr(ext) > hr(base)
@@ -774,12 +953,12 @@ def discussion_main(doc, main):
     weak = [NAMES[n] for n in models if hr(n) <= hr("pop")]
     if weak:
         pts.append(f"{', '.join(weak)} không vượt được gợi ý phổ biến: dữ liệu rất thưa, nhiều khách chỉ có vài lượt "
-                   "thuê nên khó học được sở thích riêng.")
+                   "thuê nên mô hình khó học được sở thích riêng của từng khách.")
     if "neumf_pre" in m.index and "neumf" in m.index:
         pts.append("Khởi tạo NeuMF từ GMF và MLP đã train (pre-training) "
                    + ("giúp tăng kết quả." if hr("neumf_pre") > hr("neumf") else "không giúp tăng kết quả trên dữ liệu thưa này."))
     spread = max(m.loc[n, "test_HR@10_std"] for n in models) * 100
-    pts.append(f"Kết quả giữa 3 lần chạy chênh nhau không quá {spread:.1f} điểm %, nên các so sánh trên đáng tin cậy."
+    pts.append(f"Kết quả giữa 3 lần chạy chênh nhau không quá {spread:.1f} điểm %, nên các so sánh trên có độ tin cậy."
                .replace(".", ",", 1))
     para(doc, "**Nhận xét**", indent=False)
     bullets(doc, [p if p.endswith(".") else p + "." for p in pts])
