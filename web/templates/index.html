@@ -25,25 +25,10 @@
       </section>
 
       <section>
-        <h2>Mẫu bạn thích <span class="muted" style="font-family:'DM Sans'">· không bắt buộc</span></h2>
+        <h2>Mẫu bạn thích <span class="muted" style="font-family:'DM Sans'" id="pick-count">· chưa chọn</span></h2>
         <div class="picked" id="picked"></div>
-        <button type="button" class="btn" id="open-pick">+ Chọn mẫu (tối đa 5)</button>
+        <button type="button" class="btn" id="to-choose">Chọn mẫu ở bên phải →</button>
       </section>
-
-      <!-- hộp chọn mẫu: checkbox nằm trong form nên gửi đi cùng số đo -->
-      <dialog id="picker">
-        <div class="dlg-head"><h2>Chọn tối đa 5 mẫu bạn thích</h2>
-          <span><span class="muted" id="pick-count"></span> <button type="button" class="btn solid" id="close-pick">Xong</button></span></div>
-        <div class="dlg-body"><div class="grid">
-          {% for p in products %}
-          <label class="card pick" data-occ="{{ p.occ|join('|') }}">
-            <input type="checkbox" name="liked" value="{{ p.id }}"><span class="tick"></span>
-            <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
-            <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
-          </label>
-          {% endfor %}
-        </div></div>
-      </dialog>
     </form>
   </aside>
 
@@ -54,8 +39,34 @@
         <h1 id="title">Gợi ý cho bạn</h1></div>
       <span class="status" id="status"></span>
     </div>
-    <div class="badges" id="tags"></div>
-    <div id="out"></div>
+    <div class="steps"><button type="button" data-view="choose" class="on">① Chọn mẫu bạn thích</button>
+      <button type="button" data-view="look">② Xem lookbook</button></div>
+    <div id="alert"></div>
+
+    <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
+    <section id="choose">
+      <p class="muted" style="margin:12px 0 0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
+        Danh sách lọc theo dịp bạn chọn bên trái.</p>
+      <div class="grid">
+        {% for p in products %}
+        <label class="card pick" data-occ="{{ p.occ|join('|') }}">
+          <input type="checkbox" form="f" name="liked" value="{{ p.id }}"><span class="tick"></span>
+          <button type="button" class="zoom" data-zoom="{{ p.image }}" title="Xem ảnh lớn"><svg width="15" height="15" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+          <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
+          <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
+        </label>
+        {% endfor %}
+      </div>
+      <div class="chooser-bar"><span id="bar-count">Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.</span>
+        <button type="button" class="go" data-view="look">Xem lookbook của tôi →</button></div>
+    </section>
+
+    <!-- màn hình 2: lookbook -->
+    <section id="look" hidden>
+      <div class="badges" id="tags"></div>
+      <div id="out"></div>
+    </section>
   </main>
 </div>
 
@@ -86,26 +97,35 @@ function check(inp) {
 }
 function showServerErrors(errs) {
   inputs.forEach(i => { const m = errs[i.name] || ''; i.classList.toggle('bad', !!m); i.nextElementSibling.textContent = m; });
+  showAlert();
+}
+// khung lỗi lớn ở cột phải: liệt kê mọi ô sai
+function showAlert() {
+  const msgs = inputs.map(i => i.nextElementSibling.textContent).filter(Boolean);
+  document.getElementById('alert').innerHTML = msgs.length ? `<div class="alert"><h3>⚠ Chưa thể gợi ý: thông tin nhập chưa đúng</h3>
+    <ul>${msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><p>Sửa các ô viền đỏ bên trái, gợi ý sẽ tự cập nhật.</p></div>` : '';
+  return !msgs.length;
 }
 
 /* ---------- gọi mô hình: tự cập nhật mỗi khi khách đổi thông tin ---------- */
 let timer;
 function schedule(ms = 450) { clearTimeout(timer); timer = setTimeout(update, ms); }
 async function update() {
-  if (!inputs.map(check).every(Boolean)) { statusEl.textContent = 'Sửa ô báo lỗi để cập nhật gợi ý'; return; }
+  inputs.forEach(check);
+  if (!showAlert()) { statusEl.textContent = ''; return; }
   const my = ++reqNo;
   out.classList.add('loading'); statusEl.textContent = 'Mô hình đang tính…';
   const r = await fetch('/api/goi-y', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
   const j = await r.json();
   if (my !== reqNo) return;                                   // đã có yêu cầu mới hơn
   out.classList.remove('loading');
-  if (!r.ok) { showServerErrors(j.errors || {}); statusEl.textContent = 'Sửa ô báo lỗi để cập nhật gợi ý'; return; }
+  if (!r.ok) { showServerErrors(j.errors || {}); statusEl.textContent = ''; return; }
   data = j; heroId = j.results[0].id;
   statusEl.textContent = 'Đã cập nhật theo thông tin mới nhất';
   render();
 }
-f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); schedule(); } });
-f.addEventListener('change', e => { if (e.target.name === 'dip') schedule(100); });
+f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showAlert(); schedule(); } });
+f.addEventListener('change', e => { if (e.target.name === 'dip') { filterPicks(); schedule(100); } });
 
 /* ---------- hiển thị ---------- */
 function render() {
@@ -140,6 +160,7 @@ function render() {
           <div class="t"><div class="n">${esc(r.name)}</div><div><span class="pc">${r.prob}%</span> <span class="muted">· ${esc(r.price)}</span></div></div>
         </button>`).join('')}</div>
     </section>
+    <p style="margin-top:22px"><button type="button" class="btn" data-back>← Chọn thêm mẫu bạn thích</button></p>
     <details><summary>So sánh: gợi ý phổ biến (giống nhau cho mọi khách, không dùng mô hình)</summary>
       <div class="grid">${d.popular.map(p => `<div class="card" data-zoom="${esc(p.image)}"><img src="${esc(p.image)}" alt="">
         <div class="t"><div class="n">${esc(p.name)}</div></div></div>`).join('')}</div>
@@ -166,6 +187,7 @@ async function loadOutfit(hero) {
 out.addEventListener('click', e => {
   const c = e.target.closest('button.card');
   if (c) { heroId = +c.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (e.target.closest('[data-back]')) show('choose');
 });
 
 /* ---------- xem ảnh lớn ---------- */
@@ -176,8 +198,16 @@ document.addEventListener('click', e => {
 });
 zoom.addEventListener('click', () => zoom.close());
 
-/* ---------- hộp chọn mẫu: lọc theo dịp, tối đa 5 ---------- */
-const picker = document.getElementById('picker'), picks = [...picker.querySelectorAll('.pick')];
+/* ---------- màn hình chọn mẫu: lọc theo dịp, tối đa 5 ---------- */
+const picks = [...document.querySelectorAll('#choose .pick')];
+function show(view) {
+  document.getElementById('choose').hidden = view !== 'choose';
+  document.getElementById('look').hidden = view !== 'look';
+  document.querySelectorAll('.steps button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+document.getElementById('to-choose').onclick = () => show('choose');
 function filterPicks() {
   const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
   picks.forEach(c => c.style.display = c.querySelector('input').checked || !dips.length ||
@@ -185,24 +215,34 @@ function filterPicks() {
 }
 function renderPicked() {
   const on = picks.filter(c => c.querySelector('input').checked);
-  document.getElementById('pick-count').textContent = `Đã chọn ${on.length}/5`;
+  document.getElementById('pick-count').textContent = on.length ? `· đã chọn ${on.length}/5` : '· chưa chọn';
+  document.getElementById('bar-count').textContent = on.length
+    ? `Đã chọn ${on.length}/5 mẫu.` : 'Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.';
   document.getElementById('picked').innerHTML = on.map(c => `<div class="p"><img src="${c.querySelector('img').src}" title="${esc(c.querySelector('.n').textContent)}" alt="">
     <button type="button" class="x" data-un="${c.querySelector('input').value}">&times;</button></div>`).join('');
 }
-document.getElementById('open-pick').onclick = () => { filterPicks(); renderPicked(); picker.showModal(); };
-document.getElementById('close-pick').onclick = () => picker.close();
-picker.addEventListener('close', () => schedule(0));
-picker.addEventListener('change', e => {
-  if (picks.filter(c => c.querySelector('input').checked).length > 5) e.target.checked = false;
-  renderPicked();
+document.getElementById('choose').addEventListener('click', e => {      // nút kính lúp không làm chọn mẫu
+  if (e.target.closest('.zoom')) e.preventDefault();
+});
+document.getElementById('choose').addEventListener('change', e => {
+  if (picks.filter(c => c.querySelector('input').checked).length > 5) { e.target.checked = false; alert('Chỉ chọn tối đa 5 mẫu.'); }
+  renderPicked(); schedule(300);
 });
 document.getElementById('picked').addEventListener('click', e => {
   const x = e.target.closest('[data-un]');
   if (!x) return;
-  picker.querySelector(`input[value="${x.dataset.un}"]`).checked = false;
+  document.querySelector(`#choose input[value="${x.dataset.un}"]`).checked = false;
   renderPicked(); schedule(0);
 });
 
+// điền sẵn từ đường link, ví dụ /?height=165&weight=52&dip=Dạ tiệc, sự kiện
+new URLSearchParams(location.search).forEach((v, k) => {      // f.elements gồm cả ô nằm ngoài form (form="f")
+  [...f.elements].filter(el => el.name === k).forEach(el => {
+    if (el.type === 'checkbox') { if (el.value === v) el.checked = true; } else el.value = v;
+  });
+});
+filterPicks(); renderPicked();
+if (new URLSearchParams(location.search).get('xem') === 'lookbook') show('look');
 update();
 </script>
 {% endblock %}

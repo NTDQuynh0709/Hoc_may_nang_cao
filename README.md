@@ -112,11 +112,11 @@ python web/app.py                    # mở http://127.0.0.1:5000 (giao diện t
 Giao diện hai cột: **trái** nhập thông tin, **phải** là kết quả, tự cập nhật mỗi khi đổi thông tin (không cần bấm nút).
 - **Số đo**: chiều cao, cân nặng, 3 vòng (không bắt buộc), hiện ngay dáng người suy ra.
 - **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
-- **Mẫu thích**: mở hộp chọn, tối đa 5 mẫu (không bắt buộc).
+- **Mẫu thích**: chọn ở cột phải (lưới mẫu lọc theo dịp, tối đa 5, không bắt buộc), xong bấm **Xem lookbook**.
 
 Kết quả kiểu lookbook: mẫu phù hợp nhất hiện ảnh lớn kèm **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện do mô hình chọn, tổng giá cả set); 8 mẫu khác xếp bên dưới, bấm vào mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Bấm ảnh để xem lớn. Cuối trang có phần so sánh với gợi ý phổ biến.
 
-Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô, máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
+Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô và khung lỗi lớn ở cột phải, máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
 
 Đánh giá fold-in: `python src/foldin.py --eval`
 
