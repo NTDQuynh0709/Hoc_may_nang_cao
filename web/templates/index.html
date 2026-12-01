@@ -43,7 +43,6 @@
     </div>
     <div class="steps"><button type="button" data-view="choose" class="on">① Chọn mẫu bạn thích</button>
       <button type="button" data-view="look" id="tab-look" disabled title="Bấm &quot;Xem lookbook của tôi&quot; để mở">② Xem lookbook</button></div>
-    <div id="alert"></div>
 
     <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
     <section id="choose">
@@ -60,7 +59,8 @@
         </label>
         {% endfor %}
       </div>
-      <div class="chooser-bar"><span id="bar-count">Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.</span>
+      <div class="chooser-bar"><div><div id="bar-count">Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.</div>
+        <div class="bar-err" id="bar-err"></div></div>
         <button type="button" class="go" data-view="look">Xem lookbook của tôi →</button></div>
     </section>
 
@@ -104,15 +104,17 @@ function showServerErrors(errs) {
   inputs.forEach(i => { const m = errs[i.name] || ''; i.classList.toggle('bad', !!m); i.nextElementSibling.textContent = m; });
   showAlert();
 }
-// khung lỗi lớn ở cột phải: liệt kê mọi ô sai
+// thông báo ngắn một dòng: cạnh nút "Xem lookbook" (bước 1) hoặc ở góc trên (bước 2); chi tiết nằm dưới từng ô
 function showAlert() {
   const msgs = inputs.map(i => i.nextElementSibling.textContent).filter(Boolean);
-  const missing = msgs.some(m => m.startsWith('Vui lòng nhập'));
-  document.getElementById('alert').innerHTML = msgs.length ? `<div class="alert"><h3>⚠ ${missing
-      ? 'Cần nhập số đo để tư vấn phù hợp' : 'Chưa thể gợi ý: thông tin nhập chưa đúng'}</h3>
-    <ul>${msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><p>${missing
-      ? 'Mô hình dựa vào chiều cao, cân nặng (và 3 vòng nếu có) để chọn trang phục hợp dáng người của bạn.'
-      : 'Sửa các ô viền đỏ bên trái, gợi ý sẽ tự cập nhật.'}</p></div>` : '';
+  const lab = i => (i.dataset.label || 'tên').toLowerCase();
+  const bad = inputs.filter(i => i.nextElementSibling.textContent);
+  const missing = bad.filter(i => i.nextElementSibling.textContent.startsWith('Vui lòng nhập')).map(lab);
+  const wrong = bad.filter(i => !i.nextElementSibling.textContent.startsWith('Vui lòng nhập')).map(lab);
+  const parts = [missing.length && 'nhập ' + missing.join(', '), wrong.length && 'sửa ' + wrong.join(', ')].filter(Boolean);
+  const text = msgs.length ? `⚠ Cần ${parts.join(' và ')} ở cột trái để tư vấn phù hợp` : '';
+  document.getElementById('bar-err').textContent = text;
+  if (view === 'look') { statusEl.textContent = text || statusEl.textContent; statusEl.classList.toggle('bad', !!text); }
   return !msgs.length;
 }
 
@@ -121,15 +123,15 @@ let timer;
 function schedule(ms = 450) { clearTimeout(timer); timer = setTimeout(update, ms); }
 async function update() {
   inputs.forEach(check);
-  if (!showAlert()) { statusEl.textContent = ''; return; }
+  if (!showAlert()) { out.classList.add('loading'); return; }      // số đo sai: làm mờ kết quả cũ
   if (view !== 'look') return updateBody();                  // bước 1: chỉ cập nhật dáng người
   const my = ++reqNo;
-  out.classList.add('loading'); statusEl.textContent = 'Mô hình đang tính…';
+  out.classList.add('loading'); statusEl.classList.remove('bad'); statusEl.textContent = 'Mô hình đang tính…';
   const r = await fetch('/api/goi-y', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
   const j = await r.json();
   if (my !== reqNo) return;                                   // đã có yêu cầu mới hơn
   out.classList.remove('loading');
-  if (!r.ok) { showServerErrors(j.errors || {}); statusEl.textContent = ''; return; }
+  if (!r.ok) { out.classList.add('loading'); showServerErrors(j.errors || {}); return; }
   data = j; heroId = j.results[0].id;
   statusEl.textContent = 'Đã cập nhật theo thông tin mới nhất';
   render();
