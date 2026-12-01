@@ -22,17 +22,17 @@
       <section>
         <h2>Sở thích <span class="muted" style="font-family:'DM Sans'">· không bắt buộc</span></h2>
         <div class="sub">Dịp mặc</div>
-        <div class="chips">
-          {% for o in occasions %}<label class="chip"><input type="checkbox" name="dip" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}
-        </div>
+        <details class="dd" data-all="Tất cả dịp"><summary>Tất cả dịp</summary><div class="dd-menu">
+          {% for o in occasions %}<label><input type="checkbox" name="dip" value="{{ o }}"> {{ o }}</label>{% endfor %}
+        </div></details>
         <div class="sub">Loại trang phục</div>
         <div class="chips">
           {% for t in types %}<label class="chip"><input type="checkbox" name="loai" value="{{ t }}"><span>{{ t }}</span></label>{% endfor %}
         </div>
         <div class="sub">Màu yêu thích</div>
-        <div class="chips">
-          {% for c, (pat, hex) in colors.items() %}<label class="chip"><input type="checkbox" name="mau" value="{{ c }}"><span><i class="dot" style="background:{{ hex }}"></i>{{ c }}</span></label>{% endfor %}
-        </div>
+        <details class="dd" data-all="Tất cả màu"><summary>Tất cả màu</summary><div class="dd-menu">
+          {% for c, (pat, hex) in colors.items() %}<label><input type="checkbox" name="mau" value="{{ c }}"> <i class="dot" style="background:{{ hex }}"></i>{{ c }}</label>{% endfor %}
+        </div></details>
       </section>
 
       <section>
@@ -307,6 +307,15 @@ new URLSearchParams(location.search).forEach((v, k) => {      // f.elements gồ
     if (el.type === 'checkbox') { if (el.value === v) el.checked = true; } else el.value = v;
   });
 });
+/* ---------- ô thả xuống: hiện các lựa chọn đã tick, bấm ra ngoài thì đóng ---------- */
+function ddLabel(dd) {
+  const on = [...dd.querySelectorAll('input:checked')].map(x => x.value);
+  dd.querySelector('summary').textContent = on.length ? on.join(', ') : dd.dataset.all;
+  dd.classList.toggle('has', on.length > 0);
+}
+document.querySelectorAll('.dd').forEach(dd => { dd.addEventListener('change', () => ddLabel(dd)); ddLabel(dd); });
+document.addEventListener('click', e => document.querySelectorAll('.dd[open]').forEach(dd => { if (!dd.contains(e.target)) dd.open = false; }));
+
 filterPicks(); renderPicked();
 show(new URLSearchParams(location.search).get('xem') === 'lookbook' ? 'look' : 'choose');
 update();

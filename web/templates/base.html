@@ -42,6 +42,19 @@
   .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
   .badge { background: var(--brand-soft); color: var(--brand-d); border-radius: 99px; padding: 3px 11px; font-size: 12.5px; font-weight: 600; }
   .badge.sage { background: var(--sage); color: var(--sage-d); }
+  details.dd { position: relative; margin: 0; }
+  .dd summary { list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 8px; padding: 8px 32px 8px 12px;
+                font-size: 14px; background: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dd summary::-webkit-details-marker { display: none; }
+  .dd summary::after { content: '▾'; position: absolute; right: 12px; top: 8px; color: var(--muted); }
+  .dd[open] summary { border-color: var(--brand); }
+  .dd.has summary { border-color: var(--brand); color: var(--brand-d); font-weight: 600; }
+  .dd-menu { position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line);
+             border-radius: 10px; box-shadow: 0 10px 24px #3d3d3d1f; padding: 6px; }
+  .dd-menu label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .dd-menu label:hover { background: var(--bg); }
+  .dd-menu input { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; }
+  .dd-menu .dot { margin-right: 0; }
   .sub { font-size: 12px; color: var(--muted); margin: 10px 0 6px; text-transform: uppercase; letter-spacing: 1px; }
   .sub:first-of-type { margin-top: 0; }
   .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px;
