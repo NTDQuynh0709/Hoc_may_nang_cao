@@ -318,7 +318,8 @@ def cover(doc):
     for _ in range(4):
         doc.add_paragraph()
     t = doc.add_table(rows=0, cols=2)
-    for label, value in (("Sinh viên thực hiện", "……………………………"), ("Giảng viên hướng dẫn", "……………………………"),
+    for label, value in (("Sinh viên thực hiện", "……………………………"), ("", "……………………………"), ("", "……………………………"),
+                         ("Giảng viên hướng dẫn", "……………………………"),
                          ("Ngành", "CÔNG NGHỆ THÔNG TIN"), ("Chuyên ngành", "……………………………"),
                          ("Lớp", "……………………………"), ("Khóa", "……………………………")):
         c = t.add_row().cells
@@ -350,11 +351,11 @@ def toc(doc):
 
 def thanks(doc):
     doc.add_heading("LỜI CẢM ƠN", 1)
-    para(doc, "Em xin chân thành cảm ơn các thầy, cô giáo trong Khoa Công nghệ thông tin đã tạo điều kiện cho em thực "
-              "hiện đề tài này. Em xin gửi lời cảm ơn chân thành tới thầy/cô ……………………… đã truyền đạt kiến thức môn Học "
-              "máy nâng cao và tận tình hướng dẫn em trong quá trình làm báo cáo.")
-    para(doc, "Do thời gian và trình độ có hạn, báo cáo không tránh khỏi thiếu sót. Em rất mong nhận được ý kiến đóng góp "
-              "của thầy cô và các bạn. Em xin chân thành cảm ơn.")
+    para(doc, "Nhóm em xin chân thành cảm ơn các thầy, cô giáo trong Khoa Công nghệ thông tin đã tạo điều kiện cho nhóm "
+              "thực hiện đề tài này. Nhóm em xin gửi lời cảm ơn chân thành tới thầy/cô ……………………… đã truyền đạt kiến thức "
+              "môn Học máy nâng cao và tận tình hướng dẫn nhóm trong quá trình làm báo cáo.")
+    para(doc, "Do thời gian và trình độ có hạn, báo cáo không tránh khỏi thiếu sót. Nhóm em rất mong nhận được ý kiến đóng góp "
+              "của thầy cô và các bạn. Nhóm em xin chân thành cảm ơn.")
     page_break(doc)
 
 
@@ -365,9 +366,9 @@ def preface(doc):
               "người có gu, dịp mặc và vóc dáng khác nhau. Hệ thống gợi ý cá nhân hóa giúp khách tìm được trang phục "
               "phù hợp nhanh hơn. Mô hình **Neural Collaborative Filtering (NCF)** (He và cộng sự, 2017) dùng mạng "
               "nơ-ron để học sở thích của khách từ lịch sử thuê, thay cho tích vô hướng tuyến tính của phân rã ma trận. "
-              "Vì vậy em chọn đề tài: \"Nghiên cứu và ứng dụng mô hình Neural Collaborative Filtering trong hệ thống gợi "
+              "Vì vậy nhóm em chọn đề tài: \"Nghiên cứu và ứng dụng mô hình Neural Collaborative Filtering trong hệ thống gợi "
               "ý trang phục cá nhân hóa\".")
-    para(doc, "Trong đề tài, em cài đặt họ mô hình NCF, mở rộng thêm số đo cơ thể của khách, đánh giá trên bộ dữ liệu "
+    para(doc, "Trong đề tài, nhóm em cài đặt họ mô hình NCF, mở rộng thêm số đo cơ thể của khách, đánh giá trên bộ dữ liệu "
               "thuê trang phục thật Rent the Runway, và xây dựng web demo gợi ý trang phục kèm cách phối đồ trên sản "
               "phẩm của website CostumeHub.")
     para(doc, "**Cấu trúc báo cáo** gồm các chương:", indent=False)
@@ -541,7 +542,7 @@ def chapter3(doc, R):
     ])
     doc.add_heading("3.3.2. Dữ liệu cho web demo", 3)
     para(doc, "80 sản phẩm còn cho thuê của CostumeHub (66 áo dài, váy tiệc và 14 phụ kiện) kèm ảnh. Vì website mới có 1 "
-              "khách có lịch sử thuê, em sinh 300 khách mô phỏng thuộc 7 nhóm gu (áo dài cưới hỏi, kỷ yếu, Tết, chụp "
+              "khách có lịch sử thuê, nhóm sinh 300 khách mô phỏng thuộc 7 nhóm gu (áo dài cưới hỏi, kỷ yếu, Tết, chụp "
               "ảnh; váy dạ tiệc, chụp ảnh, dự cưới), mỗi khách 4–10 lượt thuê (85% đúng gu) và có chiều cao, cân nặng, "
               "3 vòng theo phân bố riêng của từng nhóm. Quy luật này là giả định, chỉ dùng để kiểm chứng mô hình và chạy "
               "demo; kết luận về chất lượng mô hình lấy từ Rent the Runway.")
@@ -661,7 +662,7 @@ def conclusion(doc):
               "đo; gợi ý phụ kiện phối cùng; và xây dựng web demo trên sản phẩm của CostumeHub.")
     para(doc, "Hạn chế: quy luật số đo - gu trong dữ liệu demo là giả định; mẫu mới thêm vào phải train lại; chưa dùng "
               "ảnh trang phục và phản hồi vừa size.")
-    para(doc, "Trong thời gian tới, em sẽ dùng trường fit để gợi ý cả size, thêm đặc trưng ảnh trang phục, thử các mô "
+    para(doc, "Trong thời gian tới, nhóm em sẽ dùng trường fit để gợi ý cả size, thêm đặc trưng ảnh trang phục, thử các mô "
               "hình mới hơn (LightGCN, mô hình tuần tự) và đánh giá trên khách thật của website.")
     page_break(doc)
 
