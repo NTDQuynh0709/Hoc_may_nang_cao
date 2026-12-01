@@ -28,31 +28,32 @@ Dự án gồm 2 phần:
 | 6 | **Pre-training** NeuMF | Khởi tạo NeuMF từ GMF và MLP đã train, trộn tầng đầu ra theo hệ số α = 0.5 | `model.py: load_pretrained` |
 | 7 | **NeuMF / MLP + đặc trưng phụ** (*mở rộng của đề tài*) | Nhánh MLP nhận thêm số đo của khách (dáng người, chiều cao, cân nặng, vòng ngực, cỡ cup, tuổi) và loại trang phục. Đặc trưng phân loại dùng embedding, đặc trưng số được chuẩn hóa z-score | `model.py: SideFeatures` |
 | 8 | **Baseline độ phổ biến** (Popularity) | Gợi ý mẫu được thuê nhiều nhất, làm mốc so sánh | `train.py` |
+| 9 | **Chấm điểm mẫu chưa ai thuê qua đặc trưng** (giảm cold-start) | Với CostumeHub, mọi mẫu trong kho đều được đưa vào mô hình; mẫu chưa có lượt thuê được chấm điểm nhờ loại / dịp mặc / giá | `data.py: prepare(all_items=True)` |
 
 ### 1.2 Huấn luyện
 
 | # | Kỹ thuật | Chi tiết |
 |---|---|---|
-| 9 | **Binary Cross-Entropy** (log loss) | Hàm mất mát phân loại nhị phân; sigmoid gộp trong `BCEWithLogitsLoss` cho ổn định số |
-| 10 | **Negative sampling** | Mỗi lượt thuê thật (nhãn 1) ghép với 4 mẫu khách chưa thuê (nhãn 0), lấy ngẫu nhiên lại mỗi epoch, vector hóa bằng numpy |
-| 11 | **Lan truyền ngược + Adam** | Gradient tính bằng backpropagation (autograd PyTorch), tối ưu bằng Adam |
-| 12 | **Mini-batch** | Batch 256 mẫu; mỗi batch: forward → loss → backward → cập nhật |
-| 13 | **Khởi tạo Xavier/Glorot + bias 0** | Tránh ReLU "chết" (đầu ra hằng số). Embedding GMF std 0.01, embedding MLP std 0.05 (xem mục 6) |
-| 14 | **Early stopping** | Dừng khi NDCG@10 trên validation không tăng sau 3 epoch, giữ trọng số tốt nhất |
-| 15 | **Weight decay (L2)** và **Dropout** | Chống overfitting; weight decay được dò cùng learning rate |
-| 16 | **Dò siêu tham số** (grid search) | lr ∈ {0.0005, 0.001, 0.005} × weight decay ∈ {0, 1e-5}, chọn **riêng cho từng mô hình** theo validation |
+| 10 | **Binary Cross-Entropy** (log loss) | Hàm mất mát phân loại nhị phân; sigmoid gộp trong `BCEWithLogitsLoss` cho ổn định số |
+| 11 | **Negative sampling** | Mỗi lượt thuê thật (nhãn 1) ghép với 4 mẫu khách chưa thuê (nhãn 0), lấy ngẫu nhiên lại mỗi epoch, vector hóa bằng numpy |
+| 12 | **Lan truyền ngược + Adam** | Gradient tính bằng backpropagation (autograd PyTorch), tối ưu bằng Adam |
+| 13 | **Mini-batch** | Batch 256 mẫu; mỗi batch: forward → loss → backward → cập nhật |
+| 14 | **Khởi tạo Xavier/Glorot + bias 0** | Tránh ReLU "chết" (đầu ra hằng số). Embedding GMF std 0.01, embedding MLP std 0.05 (xem mục 6) |
+| 15 | **Early stopping** | Dừng khi NDCG@10 trên validation không tăng sau 3 epoch, giữ trọng số tốt nhất |
+| 16 | **Weight decay (L2)** và **Dropout** | Chống overfitting; weight decay được dò cùng learning rate |
+| 17 | **Dò siêu tham số** (grid search) | lr ∈ {0.0005, 0.001, 0.005} × weight decay ∈ {0, 1e-5}, chọn **riêng cho từng mô hình** theo validation |
 
 ### 1.3 Đánh giá
 
 | # | Kỹ thuật | Chi tiết |
 |---|---|---|
-| 17 | **Leave-one-out theo thời gian** | Lượt thuê cuối của mỗi khách dùng làm test, lượt kế cuối làm validation, phần còn lại để train. Không xáo ngẫu nhiên, để tránh dùng tương lai đoán quá khứ |
-| 18 | **HR@10** (Hit Ratio) | Tỉ lệ khách có mẫu thật nằm trong top 10 |
-| 19 | **NDCG@10** | Như HR nhưng thưởng nhiều hơn khi mẫu thật đứng cao |
-| 20 | **Sampled evaluation** | Xếp hạng mẫu thật giữa 99 mẫu âm ngẫu nhiên (như bài báo gốc) |
-| 21 | **Full-ranking evaluation** | Xếp hạng giữa **toàn bộ** 5.700 mẫu, vì kiểu sampled có thể làm lệch kết luận (Krichene & Rendle, 2020) |
-| 22 | **Nhiều seed** | Mỗi mô hình chạy 3 seed, báo cáo trung bình ± độ lệch chuẩn |
-| 23 | **Ablation study** | Thay đổi số tầng ẩn (0–3), kích thước embedding (8–64), số mẫu âm (1–8) |
+| 18 | **Leave-one-out theo thời gian** | Lượt thuê cuối của mỗi khách dùng làm test, lượt kế cuối làm validation, phần còn lại để train. Không xáo ngẫu nhiên, để tránh dùng tương lai đoán quá khứ |
+| 19 | **HR@10** (Hit Ratio) | Tỉ lệ khách có mẫu thật nằm trong top 10 |
+| 20 | **NDCG@10** | Như HR nhưng thưởng nhiều hơn khi mẫu thật đứng cao |
+| 21 | **Sampled evaluation** | Xếp hạng mẫu thật giữa 99 mẫu âm ngẫu nhiên (như bài báo gốc) |
+| 22 | **Full-ranking evaluation** | Xếp hạng giữa **toàn bộ** 5.700 mẫu, vì kiểu sampled có thể làm lệch kết luận (Krichene & Rendle, 2020) |
+| 23 | **Nhiều seed** | Mỗi mô hình chạy 3 seed, báo cáo trung bình ± độ lệch chuẩn |
+| 24 | **Ablation study** | Thay đổi số tầng ẩn (0–3), kích thước embedding (8–64), số mẫu âm (1–8) |
 
 ### 1.4 Liên hệ nội dung môn học
 
@@ -175,7 +176,17 @@ Trang chủ CostumeHub tự đọc file mới, không cần khởi động lại
 | Đã đăng nhập, chưa có trong mô hình | **"Có thể bạn sẽ thích"**: mẫu phổ biến |
 | Chưa đăng nhập, hoặc chưa có file gợi ý | Trang chủ như cũ |
 
-> Dữ liệu CostumeHub hiện là dữ liệu demo tự sinh. Phần này chứng minh hệ thống chạy được từ đầu đến cuối; kết luận về chất lượng mô hình lấy từ thực nghiệm trên Rent the Runway.
+Kiểm tra: đăng nhập `khachhang` / `123456` (tài khoản demo) tại http://127.0.0.1:3001, trang chủ có mục "Gợi ý cho bạn" phía trên "Mới về". Lần đầu sau khi cập nhật code cần `docker compose up -d --build web` để container web nhận code mới và thư mục `ml/`.
+
+> Dữ liệu CostumeHub hiện là dữ liệu demo: chỉ 1 khách (`khachhang`) có lịch sử thuê (11 lượt) trên 80 mẫu. Lọc cộng tác cần nhiều khách mới học được "khách giống nhau thích gì", nên ở đây gợi ý chủ yếu dựa vào đặc trưng trang phục. Phần này chứng minh hệ thống chạy được từ đầu đến cuối; kết luận về chất lượng mô hình lấy từ thực nghiệm trên Rent the Runway. Khi website có thêm khách thật, chạy lại 3 lệnh trên là mô hình học được phần cộng tác.
+
+### 4.3 Sinh báo cáo Word
+
+```
+python report/build_report.py
+```
+
+Ghi `report/BaoCao_HocMayNangCao_NCF.docx`. Mọi bảng số liệu (thống kê dữ liệu, dò tham số, so sánh mô hình, chi phí, ví dụ gợi ý, ablation) và biểu đồ được đọc từ `runs/rtr/`, nên chạy lại sau mỗi lần chạy thí nghiệm. Mở file trong Word, chọn **Yes** khi được hỏi cập nhật trường để hiện mục lục.
 
 ---
 
@@ -199,10 +210,11 @@ Xem `runs/rtr/summary.csv` sau khi chạy, và báo cáo trong `report/`. Một 
 | Kết quả dao động | 1 seed | 3 seed, báo cáo trung bình ± độ lệch chuẩn |
 | Mô hình cho web bỏ mất 2 lượt thuê mới nhất | Leave-one-out giữ lại để đánh giá | Chế độ `--full` |
 | Không kết nối được CSDL CostumeHub | Postgres trong Docker không mở cổng | Đọc qua `docker exec` + `psql COPY` |
+| Danh sách gợi ý trên web rỗng | Mô hình chỉ biết mẫu đã từng được thuê; khách demo đã thuê hết các mẫu đó | Đưa toàn bộ mẫu trong kho vào mô hình, mẫu chưa ai thuê chấm điểm qua đặc trưng |
 
 ## 7. Hạn chế và hướng phát triển
 
-- **Cold-start**: mẫu mới thêm sau lần train chưa có embedding nên chưa được gợi ý (chỉ xuất hiện ở "Mới về"); khách mới nhận mẫu phổ biến. Hướng phát triển: dùng đặc trưng trang phục để tính embedding cho mẫu mới.
+- **Cold-start**: mẫu chưa ai thuê đã được chấm điểm qua đặc trưng, nhưng mẫu thêm vào kho **sau** lần train thì phải train lại mới có; khách mới nhận mẫu phổ biến.
 - Train lại thủ công. Có thể đặt lịch chạy định kỳ (hằng đêm).
 - Chưa dùng phản hồi vừa size (`fit`: vừa / chật / rộng) làm trọng số mẫu dương, và chưa dùng ảnh trang phục.
 

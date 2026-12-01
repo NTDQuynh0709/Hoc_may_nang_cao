@@ -124,7 +124,9 @@ def main(argv=None):
 
     t0 = time.time()
     interactions, user_meta, item_meta = D.load(args.data, args.path)
-    ds = D.prepare(interactions, args.min_interactions, args.data_seed, user_meta, item_meta)
+    # CostumeHub: đưa mọi mẫu trong kho vào mô hình (kể cả mẫu chưa ai thuê)
+    ds = D.prepare(interactions, args.min_interactions, args.data_seed, user_meta, item_meta,
+                   all_items=args.data == "costumehub")
     say(f"Dữ liệu: {ds.n_users} khách, {ds.n_items} trang phục, {len(ds.train)} tương tác train "
         f"(độ thưa {1 - (len(ds.train) + 2 * ds.n_users) / (ds.n_users * ds.n_items):.4%}) "
         f"- {time.time() - t0:.1f}s")

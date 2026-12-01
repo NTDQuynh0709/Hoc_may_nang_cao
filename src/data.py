@@ -160,7 +160,9 @@ def _keys(pairs, n_items):
     return np.sort(pairs[:, 0].astype(np.int64) * n_items + pairs[:, 1])
 
 
-def prepare(df, min_interactions=3, seed=0, user_meta=None, item_meta=None):
+def prepare(df, min_interactions=3, seed=0, user_meta=None, item_meta=None, all_items=False):
+    """all_items=True: đưa cả trang phục CHƯA ai thuê (có trong item_meta) vào mô hình, để chúng vẫn
+    được chấm điểm qua đặc trưng (loại, dịp, giá) và có thể được gợi ý - giảm cold-start cho mẫu mới."""
     df = df.dropna(subset=["user", "item"]).copy()
     df["ts"] = df["ts"].fillna(pd.Timestamp(0))
     rng = np.random.default_rng(seed)
@@ -174,6 +176,8 @@ def prepare(df, min_interactions=3, seed=0, user_meta=None, item_meta=None):
 
     user_ids = pd.Index(df["user"].unique())
     item_ids = pd.Index(df["item"].unique())
+    if all_items and item_meta is not None:
+        item_ids = item_ids.append(pd.Index(item_meta.index.difference(item_ids)))
     df["u"] = user_ids.get_indexer(df["user"])
     df["i"] = item_ids.get_indexer(df["item"])
     df = df.sort_values(["u", "ts", "_tie"])
