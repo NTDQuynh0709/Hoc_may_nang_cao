@@ -35,12 +35,12 @@
   <!-- ===================== cột phải: gợi ý kiểu lookbook ===================== -->
   <main>
     <div class="head">
-      <div><div class="muted" style="letter-spacing:2px;text-transform:uppercase">Lookbook dành riêng</div>
-        <h1 id="title">Gợi ý cho bạn</h1></div>
+      <div><div class="muted" style="letter-spacing:2px;text-transform:uppercase" id="kicker">Bước 1</div>
+        <h1 id="title">Chọn mẫu bạn thích</h1></div>
       <span class="status" id="status"></span>
     </div>
     <div class="steps"><button type="button" data-view="choose" class="on">① Chọn mẫu bạn thích</button>
-      <button type="button" data-view="look">② Xem lookbook</button></div>
+      <button type="button" data-view="look" id="tab-look" disabled title="Bấm &quot;Xem lookbook của tôi&quot; để mở">② Xem lookbook</button></div>
     <div id="alert"></div>
 
     <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
@@ -70,7 +70,7 @@
   </main>
 </div>
 
-<dialog id="zoom"><img alt=""></dialog>
+<dialog id="zoom"><button type="button" class="close" aria-label="Đóng">&times;</button><img alt=""></dialog>
 
 <script>
 const f = document.getElementById('f'), out = document.getElementById('out'), statusEl = document.getElementById('status');
@@ -130,7 +130,7 @@ f.addEventListener('change', e => { if (e.target.name === 'dip') { filterPicks()
 /* ---------- hiển thị ---------- */
 function render() {
   const d = data, hero = d.results.find(r => r.id === heroId);
-  document.getElementById('title').textContent = 'Gợi ý cho ' + (d.name || 'bạn');
+  if (view === 'look') document.getElementById('title').textContent = 'Gợi ý cho ' + (d.name || 'bạn');
   document.getElementById('body').innerHTML = d.labels.length
     ? d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') + (d.bmi ? `<span class="muted">BMI ${d.bmi}</span>` : '')
     : '<span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span>';
@@ -200,7 +200,13 @@ zoom.addEventListener('click', () => zoom.close());
 
 /* ---------- màn hình chọn mẫu: lọc theo dịp, tối đa 5 ---------- */
 const picks = [...document.querySelectorAll('#choose .pick')];
-function show(view) {
+let view = 'choose';
+function show(v) {
+  view = v;
+  if (v === 'look') document.getElementById('tab-look').disabled = false;   // chỉ mở sau khi khách bấm xem lookbook
+  document.getElementById('kicker').textContent = v === 'look' ? 'Bước 2 · Lookbook dành riêng' : 'Bước 1';
+  document.getElementById('title').textContent = v === 'look' ? 'Gợi ý cho ' + ((data && data.name) || 'bạn') : 'Chọn mẫu bạn thích';
+  statusEl.hidden = v !== 'look';
   document.getElementById('choose').hidden = view !== 'choose';
   document.getElementById('look').hidden = view !== 'look';
   document.querySelectorAll('.steps button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
@@ -242,7 +248,7 @@ new URLSearchParams(location.search).forEach((v, k) => {      // f.elements gồ
   });
 });
 filterPicks(); renderPicked();
-if (new URLSearchParams(location.search).get('xem') === 'lookbook') show('look');
+show(new URLSearchParams(location.search).get('xem') === 'lookbook' ? 'look' : 'choose');
 update();
 </script>
 {% endblock %}

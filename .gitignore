@@ -13,3 +13,6 @@ runs/*
 
 # ảnh sản phẩm chép từ CostumeHub (tự sinh lại bằng export_costumehub.py)
 web/static/costumehub/
+
+# tài liệu tham khảo cá nhân (không đưa lên git)
+*.pdf
