@@ -1,104 +1,208 @@
 {% extends "base.html" %}
 {% block body %}
-<form method="post" action="/goi-y">
-  {% if errors %}<div class="error">Vui lòng sửa các ô được đánh dấu đỏ bên dưới.</div>{% endif %}
-  <section class="step">
-    <h2><span class="num">1</span> Số đo của bạn <span class="hint">· trang phục nữ · càng đủ số đo, gợi ý càng chuẩn</span></h2>
-    <div class="fields">
-      <label>Tên<input name="name" value="{{ form.name or '' }}" placeholder="Ví dụ: Linh" maxlength="40"
-        class="{{ 'bad' if errors.name }}"><small class="err">{{ errors.name or '' }}</small></label>
-      {% for key, label, ph, lo, hi in fields %}
-      <label>{{ label }}<input name="{{ key }}" inputmode="decimal" value="{{ form[key] or '' }}" placeholder="{{ ph }}"
-        data-min="{{ lo }}" data-max="{{ hi }}" data-label="{{ label.split(' (')[0] }}" data-unit="{{ label.split('(')[-1].rstrip(')') }}"
-        class="{{ 'bad' if errors[key] }}"><small class="err">{{ errors[key] or '' }}</small></label>
-      {% endfor %}
-    </div>
-    <div class="badges" id="body"><span class="muted">Nhập số đo để xem dáng người của bạn</span></div>
-  </section>
+<div class="layout">
 
-  <section class="step">
-    <h2><span class="num">2</span> Bạn cần trang phục cho dịp nào?</h2>
-    <div class="chips">
-      {% for o in occasions %}<label class="chip"><input type="checkbox" name="dip" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}
-    </div>
-  </section>
+  <!-- ===================== cột trái: thông tin khách ===================== -->
+  <aside>
+    <form id="f" autocomplete="off" onsubmit="return false">
+      <section>
+        <h2>Số đo của bạn</h2>
+        <div class="fields">
+          <label class="wide">Tên<input name="name" placeholder="Ví dụ: Linh" maxlength="40"><small class="err"></small></label>
+          {% for key, label, ph, lo, hi in fields %}
+          <label>{{ label }}<input name="{{ key }}" inputmode="decimal" placeholder="{{ ph }}" data-min="{{ lo }}" data-max="{{ hi }}"
+            data-label="{{ label.split(' (')[0] }}" data-unit="{{ label.split('(')[-1].rstrip(')') }}"><small class="err"></small></label>
+          {% endfor %}
+        </div>
+        <div class="badges" id="body"><span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span></div>
+      </section>
 
-  <section class="step">
-    <h2><span class="num">3</span> Chọn vài mẫu bạn thích <span class="hint">· không bắt buộc, tối đa 5 · bấm biểu tượng kính lúp để xem ảnh lớn</span></h2>
-    <div class="grid" id="grid">
-      {% for p in products %}
-      <label class="item" data-occ="{{ p.occ|join('|') }}">
-        <input type="checkbox" name="liked" value="{{ p.id }}"><span class="tick"></span>
-        <button type="button" class="zoom" title="Xem ảnh lớn" data-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
-        <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
-        <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
-        <template class="detail"><img class="big" src="{{ p.image }}" alt=""><div class="info"><h3>{{ p.name }}</h3>
-          <p class="muted">{{ p.type }} · {{ p.price }}/ngày</p><p class="muted">Dịp: {{ p.occ|join(', ') or 'nhiều dịp' }}</p></div></template>
-      </label>
-      {% endfor %}
-    </div>
-    <button type="button" class="more" id="more">Xem thêm mẫu</button>
-  </section>
+      <section>
+        <h2>Dịp mặc</h2>
+        <div class="chips">
+          {% for o in occasions %}<label class="chip"><input type="checkbox" name="dip" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}
+        </div>
+      </section>
 
-  <button class="submit" type="submit">Gợi ý trang phục cho tôi</button>
-</form>
+      <section>
+        <h2>Mẫu bạn thích <span class="muted" style="font-family:'DM Sans'">· không bắt buộc</span></h2>
+        <div class="picked" id="picked"></div>
+        <button type="button" class="btn" id="open-pick">+ Chọn mẫu (tối đa 5)</button>
+      </section>
+
+      <!-- hộp chọn mẫu: checkbox nằm trong form nên gửi đi cùng số đo -->
+      <dialog id="picker">
+        <div class="dlg-head"><h2>Chọn tối đa 5 mẫu bạn thích</h2>
+          <span><span class="muted" id="pick-count"></span> <button type="button" class="btn solid" id="close-pick">Xong</button></span></div>
+        <div class="dlg-body"><div class="grid">
+          {% for p in products %}
+          <label class="card pick" data-occ="{{ p.occ|join('|') }}">
+            <input type="checkbox" name="liked" value="{{ p.id }}"><span class="tick"></span>
+            <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
+            <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
+          </label>
+          {% endfor %}
+        </div></div>
+      </dialog>
+    </form>
+  </aside>
+
+  <!-- ===================== cột phải: gợi ý kiểu lookbook ===================== -->
+  <main>
+    <div class="head">
+      <div><div class="muted" style="letter-spacing:2px;text-transform:uppercase">Lookbook dành riêng</div>
+        <h1 id="title">Gợi ý cho bạn</h1></div>
+      <span class="status" id="status"></span>
+    </div>
+    <div class="badges" id="tags"></div>
+    <div id="out"></div>
+  </main>
+</div>
+
+<dialog id="zoom"><img alt=""></dialog>
 
 <script>
-  // Kiểm tra từng ô, hiện lỗi ngay dưới ô (máy chủ kiểm tra lại lần nữa)
-  function check(inp) {
-    const v = inp.value.trim().replace(',', '.');
-    let msg = '';
-    if (inp.name === 'name') {
-      if (/\d/.test(v)) msg = 'Tên không được chứa chữ số.';
-      else if (v && !/^[\p{L} ]+$/u.test(v)) msg = 'Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt.';
-    } else if (v) {
-      const n = Number(v), d = inp.dataset;
-      if (!/^\d+(\.\d+)?$/.test(v)) msg = `${d.label} phải là số, không chứa chữ.`;
-      else if (n < +d.min || n > +d.max) msg = `${d.label} phải từ ${d.min} đến ${d.max} ${d.unit}.`;
-    }
-    inp.classList.toggle('bad', !!msg);
-    inp.nextElementSibling.textContent = msg;
-    return !msg;
-  }
-  const inputs = [...document.querySelectorAll('.fields input')];
-  inputs.forEach(i => i.addEventListener('input', () => check(i)));
-  document.forms[0].addEventListener('submit', e => {
-    const bad = inputs.filter(i => !check(i));
-    if (bad.length) { e.preventDefault(); bad[0].focus(); }
-  });
+const f = document.getElementById('f'), out = document.getElementById('out'), statusEl = document.getElementById('status');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const vnd = n => n.toLocaleString('vi-VN') + 'đ';
+let data = null, heroId = null, reqNo = 0;
 
-  // Bước 1: dáng người tính ở máy chủ (cùng quy tắc với mô hình)
-  const f = document.forms[0], box = document.getElementById('body');
-  const keys = { height: 'h', weight: 'w', bust: 'b', waist: 'wa', hip: 'hp' };
-  let timer;
-  f.addEventListener('input', e => {
-    if (!(e.target.name in keys)) return;
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      const q = new URLSearchParams(Object.entries(keys).map(([k, v]) => [v, f[k].classList.contains('bad') ? '' : f[k].value]));
-      const r = await (await fetch('/api/dang-nguoi?' + q)).json();
-      box.innerHTML = r.labels.length
-        ? r.labels.map(l => `<span class="badge">${l}</span>`).join('') + (r.bmi ? `<span class="muted">BMI ${r.bmi}</span>` : '')
-        : '<span class="muted">Nhập số đo để xem dáng người của bạn</span>';
-    }, 250);
-  });
-
-  // Bước 3: chỉ hiện 8 mẫu theo dịp đã chọn, bấm "Xem thêm" để hiện tiếp; tối đa chọn 5
-  const cards = [...document.querySelectorAll('.item')], more = document.getElementById('more');
-  let shown = 8;
-  function render() {
-    const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
-    const ok = cards.filter(c => c.querySelector('input').checked ||
-      !dips.length || dips.some(d => c.dataset.occ.split('|').includes(d)));
-    cards.forEach(c => c.style.display = 'none');
-    ok.slice(0, shown).forEach(c => c.style.display = '');
-    more.style.display = ok.length > shown ? '' : 'none';
+/* ---------- kiểm tra từng ô, báo lỗi ngay dưới ô (máy chủ kiểm tra lại lần nữa) ---------- */
+const inputs = [...f.querySelectorAll('.fields input')];
+function check(inp) {
+  const v = inp.value.trim().replace(',', '.');
+  let msg = '';
+  if (inp.name === 'name') {
+    if (/\d/.test(v)) msg = 'Tên không được chứa chữ số.';
+    else if (v && !/^[\p{L} ]+$/u.test(v)) msg = 'Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt.';
+  } else if (v) {
+    const d = inp.dataset, n = Number(v);
+    if (!/^\d+(\.\d+)?$/.test(v)) msg = `${d.label} phải là số, không chứa chữ.`;
+    else if (n < +d.min || n > +d.max) msg = `${d.label} phải từ ${d.min} đến ${d.max} ${d.unit}.`;
   }
-  f.querySelectorAll('[name=dip]').forEach(x => x.addEventListener('change', () => { shown = 8; render(); }));
-  more.addEventListener('click', () => { shown += 8; render(); });
-  f.addEventListener('change', e => {
-    if (e.target.name === 'liked' && f.querySelectorAll('[name=liked]:checked').length > 5) e.target.checked = false;
-  });
+  inp.classList.toggle('bad', !!msg);
+  inp.nextElementSibling.textContent = msg;
+  return !msg;
+}
+function showServerErrors(errs) {
+  inputs.forEach(i => { const m = errs[i.name] || ''; i.classList.toggle('bad', !!m); i.nextElementSibling.textContent = m; });
+}
+
+/* ---------- gọi mô hình: tự cập nhật mỗi khi khách đổi thông tin ---------- */
+let timer;
+function schedule(ms = 450) { clearTimeout(timer); timer = setTimeout(update, ms); }
+async function update() {
+  if (!inputs.map(check).every(Boolean)) { statusEl.textContent = 'Sửa ô báo lỗi để cập nhật gợi ý'; return; }
+  const my = ++reqNo;
+  out.classList.add('loading'); statusEl.textContent = 'Mô hình đang tính…';
+  const r = await fetch('/api/goi-y', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
+  const j = await r.json();
+  if (my !== reqNo) return;                                   // đã có yêu cầu mới hơn
+  out.classList.remove('loading');
+  if (!r.ok) { showServerErrors(j.errors || {}); statusEl.textContent = 'Sửa ô báo lỗi để cập nhật gợi ý'; return; }
+  data = j; heroId = j.results[0].id;
+  statusEl.textContent = 'Đã cập nhật theo thông tin mới nhất';
   render();
+}
+f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); schedule(); } });
+f.addEventListener('change', e => { if (e.target.name === 'dip') schedule(100); });
+
+/* ---------- hiển thị ---------- */
+function render() {
+  const d = data, hero = d.results.find(r => r.id === heroId);
+  document.getElementById('title').textContent = 'Gợi ý cho ' + (d.name || 'bạn');
+  document.getElementById('body').innerHTML = d.labels.length
+    ? d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') + (d.bmi ? `<span class="muted">BMI ${d.bmi}</span>` : '')
+    : '<span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span>';
+  document.getElementById('tags').innerHTML =
+    d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') +
+    d.occ.map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
+    (d.n_liked ? `<span class="muted">· dựa trên ${d.n_liked} mẫu bạn thích</span>` : '') +
+    (!d.labels.length && !d.n_liked ? '<span class="muted">Chưa có số đo hay mẫu yêu thích: đang gợi ý theo khách điển hình</span>' : '');
+
+  const rank = d.results.findIndex(r => r.id === heroId) + 1;
+  out.innerHTML = `
+    <article class="hero">
+      <div class="photo" data-zoom="${esc(hero.image)}"><img src="${esc(hero.image)}" alt="${esc(hero.name)}">
+        <span class="eyebrow">${rank === 1 ? 'Phù hợp nhất' : 'Lựa chọn #' + rank}</span></div>
+      <div class="text">
+        <h2>${esc(hero.name)}</h2>
+        <div class="meta">${esc(hero.type)} · ${esc(hero.price)}/ngày</div>
+        <div class="score"><b>${hero.prob}%</b><span>điểm phù hợp</span><div class="bar"><i style="width:${hero.prob}%"></i></div></div>
+        <p class="why">${esc(hero.reason)}</p>
+        <div class="set"><h3>Bộ phối hoàn chỉnh</h3><div id="set">${setHtml(hero)}</div></div>
+      </div>
+    </article>
+    <section class="others"><h3>Các lựa chọn khác</h3>
+      <p class="muted" style="margin:2px 0 0">Bấm vào một mẫu để xem bộ phối của mẫu đó</p>
+      <div class="grid">${d.results.map((r, i) => r.id === heroId ? '' : `
+        <button class="card" data-id="${r.id}"><span class="rk">#${i + 1}</span><img src="${esc(r.image)}" alt="">
+          <div class="t"><div class="n">${esc(r.name)}</div><div><span class="pc">${r.prob}%</span> <span class="muted">· ${esc(r.price)}</span></div></div>
+        </button>`).join('')}</div>
+    </section>
+    <details><summary>So sánh: gợi ý phổ biến (giống nhau cho mọi khách, không dùng mô hình)</summary>
+      <div class="grid">${d.popular.map(p => `<div class="card" data-zoom="${esc(p.image)}"><img src="${esc(p.image)}" alt="">
+        <div class="t"><div class="n">${esc(p.name)}</div></div></div>`).join('')}</div>
+    </details>`;
+  if (!hero.outfit) loadOutfit(hero);
+}
+
+function setHtml(hero) {
+  const piece = p => `<div class="piece"><img src="${esc(p.image)}" data-zoom="${esc(p.image)}" alt=""><div>${esc(p.name)}</div></div>`;
+  if (!hero.outfit) return `<div class="row">${piece(hero)}<span class="plus">+</span><div class="piece"><div class="skeleton"></div></div>
+    <span class="plus">+</span><div class="piece"><div class="skeleton"></div></div></div><div class="muted" style="margin-top:8px">Mô hình đang chọn phụ kiện…</div>`;
+  const total = hero.price_v + hero.outfit.reduce((s, a) => s + a.price_v, 0);
+  return `<div class="row">${[hero, ...hero.outfit].map(piece).join('<span class="plus">+</span>')}</div>
+    <div class="total"><span class="muted">Cả set / ngày</span><b>${vnd(total)}</b></div>`;
+}
+
+async function loadOutfit(hero) {
+  const body = new URLSearchParams(new FormData(f)); body.set('item', hero.id);
+  const j = await (await fetch('/api/phoi', { method: 'POST', body })).json();
+  hero.outfit = j.outfit || [];
+  if (heroId === hero.id) document.getElementById('set').innerHTML = setHtml(hero);
+}
+
+out.addEventListener('click', e => {
+  const c = e.target.closest('button.card');
+  if (c) { heroId = +c.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+/* ---------- xem ảnh lớn ---------- */
+const zoom = document.getElementById('zoom');
+document.addEventListener('click', e => {
+  const z = e.target.closest('[data-zoom]');
+  if (z) { zoom.querySelector('img').src = z.dataset.zoom; zoom.showModal(); }
+});
+zoom.addEventListener('click', () => zoom.close());
+
+/* ---------- hộp chọn mẫu: lọc theo dịp, tối đa 5 ---------- */
+const picker = document.getElementById('picker'), picks = [...picker.querySelectorAll('.pick')];
+function filterPicks() {
+  const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
+  picks.forEach(c => c.style.display = c.querySelector('input').checked || !dips.length ||
+    dips.some(d => c.dataset.occ.split('|').includes(d)) ? '' : 'none');
+}
+function renderPicked() {
+  const on = picks.filter(c => c.querySelector('input').checked);
+  document.getElementById('pick-count').textContent = `Đã chọn ${on.length}/5`;
+  document.getElementById('picked').innerHTML = on.map(c => `<div class="p"><img src="${c.querySelector('img').src}" title="${esc(c.querySelector('.n').textContent)}" alt="">
+    <button type="button" class="x" data-un="${c.querySelector('input').value}">&times;</button></div>`).join('');
+}
+document.getElementById('open-pick').onclick = () => { filterPicks(); renderPicked(); picker.showModal(); };
+document.getElementById('close-pick').onclick = () => picker.close();
+picker.addEventListener('close', () => schedule(0));
+picker.addEventListener('change', e => {
+  if (picks.filter(c => c.querySelector('input').checked).length > 5) e.target.checked = false;
+  renderPicked();
+});
+document.getElementById('picked').addEventListener('click', e => {
+  const x = e.target.closest('[data-un]');
+  if (!x) return;
+  picker.querySelector(`input[value="${x.dataset.un}"]`).checked = false;
+  renderPicked(); schedule(0);
+});
+
+update();
 </script>
 {% endblock %}

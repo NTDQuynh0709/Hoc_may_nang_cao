@@ -725,15 +725,19 @@ def chapter4(doc, R):
     ], style="List Number")
 
     doc.add_heading("4.6. Web demo", 2)
+    para(doc, "Trang gồm hai cột. Cột trái là thông tin khách, cột phải là kết quả; mỗi lần khách đổi thông tin, "
+              "trang gọi lại mô hình (fold-in khoảng 0,5 giây) và cập nhật kết quả ngay, không cần tải lại trang.")
     bullets(doc, [
-        "**Bước 1, số đo**: tên, chiều cao, cân nặng, 3 vòng (không bắt buộc). Trang hiển thị ngay dáng người suy "
-        "ra (vóc dáng, thể trạng, dáng 3 vòng, BMI).",
-        "**Bước 2, dịp mặc**: chọn một hoặc vài dịp (cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh); danh sách mẫu và "
-        "kết quả chỉ lấy trong các dịp này.",
-        "**Bước 3, mẫu thích**: chọn tối đa 5 mẫu từ 8 mẫu hiển thị theo dịp (có nút xem thêm); không bắt buộc.",
-        "**Kết quả**: 8 mẫu xếp theo xác suất mô hình, mỗi mẫu có thanh phần trăm phù hợp và lý do lấy từ dữ liệu "
-        "(\"x khách thích mẫu bạn chọn cũng thuê mẫu này\"); 4 mẫu đầu có 2 phụ kiện phối cùng do mô hình chọn; "
-        "phần thu gọn so sánh với gợi ý phổ biến.",
+        "**Số đo**: tên, chiều cao, cân nặng, 3 vòng (không bắt buộc). Hiển thị ngay dáng người suy ra (vóc dáng, "
+        "thể trạng, dáng 3 vòng, BMI). Dữ liệu nhập được kiểm tra ở cả trình duyệt và máy chủ: tên chỉ gồm chữ cái; "
+        "chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm; sai thì báo "
+        "lỗi ngay dưới ô và không gọi mô hình.",
+        "**Dịp mặc**: chọn một hoặc vài dịp (cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh); kết quả chỉ lấy trong các dịp này.",
+        "**Mẫu thích**: mở hộp chọn (lọc theo dịp), chọn tối đa 5 mẫu; không bắt buộc.",
+        "**Kết quả kiểu lookbook**: mẫu có xác suất cao nhất hiện ảnh lớn, kèm điểm phù hợp, lý do lấy từ dữ liệu "
+        "(\"x khách thích mẫu bạn chọn cũng thuê mẫu này\") và **bộ phối hoàn chỉnh**: trang phục + 2 phụ kiện do mô "
+        "hình chọn (mục 2.11), kèm tổng giá thuê cả set. 8 mẫu tiếp theo xếp bên dưới; bấm vào mẫu nào thì mẫu đó lên vị "
+        "trí chính và mô hình tính bộ phối riêng cho nó. Cuối trang có phần thu gọn so sánh với gợi ý phổ biến.",
     ])
     para(doc, "Kiểm tra trên web: hai khách không chọn mẫu nào, chỉ khác số đo, nhận hai danh sách khác nhau. Khách "
               "150 cm, 42 kg nhận chủ yếu áo dài trắng (nhóm kỷ yếu); khách 168 cm, dáng đồng hồ cát nhận chủ yếu "

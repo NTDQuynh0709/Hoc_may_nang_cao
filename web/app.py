@@ -27,7 +27,7 @@ from train import load_checkpoint  # noqa: E402
 MODEL_PATH = os.environ.get("WEB_MODEL", os.path.join(ROOT, "runs", "web.pt"))
 ITEMS_PATH = os.path.join(ROOT, "data", "costumehub_items.csv")
 TRAIN_PATH = os.path.join(ROOT, "data", "costumehub_sim.csv")
-TOP_K, OUTFIT_FOR = 8, 4
+TOP_K = 9
 OCCASIONS = {                                   # nhãn hiển thị -> biểu thức khớp trường Occasion
     "Đám cưới, ăn hỏi": r"cưới|ăn hỏi", "Kỷ yếu, tốt nghiệp": r"kỷ yếu|tốt nghiệp", "Tết, lễ hội": r"tết|lễ hội",
     "Dạ tiệc, sự kiện": r"dạ tiệc|sự kiện", "Chụp ảnh, du lịch": r"chụp ảnh|du lịch",
@@ -52,6 +52,7 @@ ACCS = [index[int(i)] for i in items.index if items.loc[i, "type"] == "Phụ ki�
 pop = np.array(ck["item_pop"], dtype=float)
 _hist = pd.read_csv(TRAIN_PATH)
 _users_of = _hist.groupby("item")["user"].apply(lambda s: set(map(str, s))).to_dict()
+probs_for(model, set(), ck["n_items"], xu=user_vector(model, ck))   # chạy thử một lần để lần gợi ý đầu không bị chậm
 
 
 def occ_tags(pid):
@@ -62,7 +63,7 @@ def occ_tags(pid):
 def card(pid, prob=None):
     r = items.loc[pid]
     return {"id": pid, "name": r["name"], "type": r["type"], "occ": occ_tags(pid),
-            "price": f"{int(r['price']):,}đ".replace(",", "."), "image": "/static/costumehub" + str(r["image"]),
+            "price": f"{int(r['price']):,}đ".replace(",", "."), "price_v": int(r["price"]), "image": "/static/costumehub" + str(r["image"]),
             "prob": None if prob is None else round(prob * 100)}
 
 
@@ -119,47 +120,51 @@ def validate(form):
 
 @app.get("/")
 def index_page():
-    return render_index()
+    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS), fields=FIELDS)
 
 
-def render_index(errors=None, form=None):
-    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS),
-                           fields=FIELDS, errors=errors or {}, form=form or {})
+def read_customer():
+    """Đọc thông tin khách từ form: (vector số đo, mẫu đã thích, dịp, nhãn dáng người)."""
+    h, w, b, wa, hp = (num(k) for k in ("height", "weight", "bust", "waist", "hip"))
+    liked_ids = [int(x) for x in request.form.getlist("liked") if x.isdigit() and int(x) in index][:5]
+    occ = [o for o in request.form.getlist("dip") if o in OCCASIONS]
+    return user_vector(model, ck, h, w, b, wa, hp), liked_ids, occ, body_profile(h, w, b, wa, hp)
 
 
-@app.get("/api/dang-nguoi")
-def api_body():
-    p = body_profile(num("h"), num("w"), num("b"), num("wa"), num("hp"))
-    bmi = None if np.isnan(p["bmi"]) else round(p["bmi"], 1)
-    return jsonify(labels=profile_labels(p), bmi=bmi)
+def outfit_set(pid, liked_ids, xu):
+    """Bộ phối cho mẫu pid: fold-in lại với pid như đã chọn, xếp hạng riêng nhóm phụ kiện."""
+    liked = {index[i] for i in liked_ids}
+    return [card(inv[i], pr) for i, pr in outfit(model, liked, index[pid], ACCS, ck["n_items"], k=2, xu=xu)] if ACCS else []
 
 
-@app.post("/goi-y")
-def recommend_page():
+@app.post("/api/goi-y")
+def api_recommend():
     errors = validate(request.form)
     if errors:
-        return render_index(errors, request.form), 400
-    h, w, b, wa, hp = num("height"), num("weight"), num("bust"), num("waist"), num("hip")
-    occ = [o for o in request.form.getlist("dip") if o in OCCASIONS]
-    liked_ids = [int(x) for x in request.form.getlist("liked") if x.isdigit() and int(x) in index][:5]
-    liked = {index[i] for i in liked_ids}
-    xu = user_vector(model, ck, h, w, b, wa, hp)
-
-    prob = probs_for(model, liked, ck["n_items"], xu=xu)
+        return jsonify(errors=errors), 400
+    xu, liked_ids, occ, prof = read_customer()
+    prob = probs_for(model, {index[i] for i in liked_ids}, ck["n_items"], xu=xu)
     cands = [p for p in MAINS if p not in liked_ids and (not occ or set(occ_tags(p)) & set(occ))] or MAINS
-    ranked = sorted(cands, key=lambda p: -prob[index[p]])[:TOP_K]
     results = []
-    for rank, pid in enumerate(ranked):
+    for pid in sorted(cands, key=lambda p: -prob[index[p]])[:TOP_K]:
         c = card(pid, prob[index[pid]])
         c["reason"] = reason(pid, liked_ids)
-        if rank < OUTFIT_FOR and ACCS:
-            c["outfit"] = [card(inv[i], pr) for i, pr in outfit(model, liked, index[pid], ACCS, ck["n_items"], k=2, xu=xu)]
         results.append(c)
+    results[0]["outfit"] = outfit_set(results[0]["id"], liked_ids, xu)      # set phối cho mẫu phù hợp nhất
     popular = [card(p) for p in sorted(cands, key=lambda p: -pop[index[p]])[:TOP_K]]
+    bmi = None if np.isnan(prof["bmi"]) else round(prof["bmi"], 1)
+    return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof), bmi=bmi, occ=occ,
+                   n_liked=len(liked_ids), results=results, popular=popular)
 
-    prof = body_profile(h, w, b, wa, hp)
-    return render_template("result.html", name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof),
-                           occ=occ, liked=[card(i) for i in liked_ids], results=results, popular=popular)
+
+@app.post("/api/phoi")
+def api_outfit():
+    """Set phối cho một mẫu khác khi khách bấm chọn nó."""
+    if validate(request.form):
+        return jsonify(outfit=[]), 400
+    xu, liked_ids, _, _ = read_customer()
+    pid = int(request.form.get("item", "0") or 0)
+    return jsonify(outfit=outfit_set(pid, liked_ids, xu) if pid in MAINS else [])
 
 
 if __name__ == "__main__":

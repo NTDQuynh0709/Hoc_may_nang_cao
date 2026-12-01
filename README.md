@@ -109,12 +109,12 @@ python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu
 python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
 python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
 ```
-Trên web, 3 bước:
-1. **Số đo**: chiều cao, cân nặng, 3 vòng (không bắt buộc). Trang hiện ngay dáng người suy ra.
-2. **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
-3. **Mẫu thích**: chọn tối đa 5 trong 8 mẫu theo dịp (không bắt buộc).
+Giao diện hai cột: **trái** nhập thông tin, **phải** là kết quả, tự cập nhật mỗi khi đổi thông tin (không cần bấm nút).
+- **Số đo**: chiều cao, cân nặng, 3 vòng (không bắt buộc), hiện ngay dáng người suy ra.
+- **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
+- **Mẫu thích**: mở hộp chọn, tối đa 5 mẫu (không bắt buộc).
 
-Kết quả: 8 mẫu kèm % phù hợp; bấm vào ảnh để xem ảnh lớn, lý do gợi ý và phụ kiện phối cùng (4 mẫu đầu); cuối trang có phần so sánh với gợi ý phổ biến. Đổi số đo thì gợi ý đổi theo, kể cả khi chưa chọn mẫu nào.
+Kết quả kiểu lookbook: mẫu phù hợp nhất hiện ảnh lớn kèm **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện do mô hình chọn, tổng giá cả set); 8 mẫu khác xếp bên dưới, bấm vào mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Bấm ảnh để xem lớn. Cuối trang có phần so sánh với gợi ý phổ biến.
 
 Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô, máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
 
