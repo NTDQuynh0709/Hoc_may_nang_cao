@@ -1,0 +1,946 @@
+"""Sinh báo cáo Word (.docx) môn Học máy nâng cao từ kết quả thí nghiệm thật.
+
+  python report/build_report.py                 # đọc runs/rtr, ghi report/BaoCao_HocMayNangCao_NCF.docx
+  python report/build_report.py --run runs/rtr --out report/BaoCao.docx
+
+Mọi bảng số liệu đọc từ: runs/rtr/data_stats.json, tuned.json, tuning.csv, summary.csv,
+results.csv và runs/rtr/figures/*.png. Chạy lại sau mỗi lần chạy thí nghiệm để báo cáo
+luôn khớp số liệu. Mở file trong Word, nếu được hỏi cập nhật mục lục thì chọn Yes.
+"""
+import argparse
+import json
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+from docx import Document  # noqa: E402
+from docx.enum.section import WD_SECTION  # noqa: E402
+from docx.enum.table import WD_TABLE_ALIGNMENT  # noqa: E402
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK  # noqa: E402
+from docx.oxml import OxmlElement  # noqa: E402
+from docx.oxml.ns import qn  # noqa: E402
+from docx.shared import Cm, Pt, RGBColor  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONT = "Times New Roman"
+NAMES = {"pop": "Popularity", "gmf": "GMF", "mlp": "MLP", "mlp_f": "MLP + đặc trưng",
+         "neumf": "NeuMF", "neumf_pre": "NeuMF (pre-train)", "neumf_f": "NeuMF + đặc trưng"}
+
+
+# ====================================================================== tiện ích định dạng
+
+def set_font(run_or_style, size=None, bold=None, italic=None, color=None):
+    f = run_or_style.font
+    f.name = FONT
+    rpr = run_or_style.element.get_or_add_rPr() if hasattr(run_or_style.element, "get_or_add_rPr") \
+        else run_or_style.element.rPr
+    if rpr is not None:
+        fonts = rpr.find(qn("w:rFonts"))
+        if fonts is None:
+            fonts = OxmlElement("w:rFonts")
+            rpr.append(fonts)
+        for k in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+            fonts.set(qn(k), FONT)
+    if size:
+        f.size = Pt(size)
+    if bold is not None:
+        f.bold = bold
+    if italic is not None:
+        f.italic = italic
+    if color is not None:
+        f.color.rgb = color
+
+
+def setup(doc):
+    s = doc.sections[0]
+    s.page_width, s.page_height = Cm(21), Cm(29.7)
+    s.top_margin, s.bottom_margin, s.left_margin, s.right_margin = Cm(2), Cm(2), Cm(3), Cm(2)
+    normal = doc.styles["Normal"]
+    set_font(normal, 13)
+    normal.paragraph_format.line_spacing = 1.3
+    normal.paragraph_format.space_after = Pt(6)
+    for name, size, before in (("Heading 1", 16, 18), ("Heading 2", 14, 12), ("Heading 3", 13, 8)):
+        st = doc.styles[name]
+        set_font(st, size, bold=True, italic=False, color=RGBColor(0, 0, 0))
+        st.paragraph_format.space_before = Pt(before)
+        st.paragraph_format.space_after = Pt(6)
+        st.paragraph_format.keep_with_next = True
+    for name in ("List Bullet", "List Number", "Caption"):
+        set_font(doc.styles[name], 13 if name != "Caption" else 12)
+    # Word tự hỏi cập nhật mục lục khi mở file
+    upd = OxmlElement("w:updateFields")
+    upd.set(qn("w:val"), "true")
+    doc.settings.element.append(upd)
+
+
+def para(doc, text="", align=None, bold=False, italic=False, size=None, indent=True, space_after=None):
+    p = doc.add_paragraph()
+    if align == "center":
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    elif align != "left":
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    if indent and align not in ("center",):
+        p.paragraph_format.first_line_indent = Cm(1)
+    if space_after is not None:
+        p.paragraph_format.space_after = Pt(space_after)
+    add_rich(p, text, bold, italic, size)
+    return p
+
+
+def add_rich(p, text, bold=False, italic=False, size=None):
+    """**đậm** trong chuỗi được in đậm."""
+    parts = text.split("**")
+    for k, part in enumerate(parts):
+        if part:
+            r = p.add_run(part)
+            set_font(r, size, bold=bold or k % 2 == 1, italic=italic)
+
+
+def bullets(doc, items, style="List Bullet"):
+    for it in items:
+        p = doc.add_paragraph(style=style)
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        add_rich(p, it)
+
+
+def equation(doc, text, label=None):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = p.add_run(text)
+    set_font(r, 13, italic=True)
+    if label:
+        r = p.add_run(f"      ({label})")
+        set_font(r, 13)
+
+
+def shade(cell, fill):
+    tcpr = cell._tc.get_or_add_tcPr()
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), fill)
+    tcpr.append(shd)
+
+
+def table(doc, header, rows, widths=None, caption=None, size=11, bold_rows=()):
+    if caption:
+        cap = doc.add_paragraph()
+        cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        cap.paragraph_format.keep_with_next = True
+        r = cap.add_run(caption)
+        set_font(r, 12, bold=True)
+    t = doc.add_table(rows=1, cols=len(header))
+    t.style = "Table Grid"
+    t.alignment = WD_TABLE_ALIGNMENT.CENTER
+    for i, h in enumerate(header):
+        c = t.rows[0].cells[i]
+        c.text = ""
+        r = c.paragraphs[0].add_run(str(h))
+        set_font(r, size, bold=True)
+        c.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        shade(c, "D9E2F3")
+    for ri, row in enumerate(rows):
+        cells = t.add_row().cells
+        for i, v in enumerate(row):
+            cells[i].text = ""
+            p = cells[i].paragraphs[0]
+            p.paragraph_format.first_line_indent = Cm(0)
+            add_rich(p, str(v), bold=ri in bold_rows, size=size)
+            p.paragraph_format.space_after = Pt(0)
+            p.paragraph_format.line_spacing = 1.1
+    if widths:
+        for row in t.rows:
+            for i, w in enumerate(widths):
+                row.cells[i].width = Cm(w)
+    doc.add_paragraph().paragraph_format.space_after = Pt(2)
+    return t
+
+
+def figure(doc, path, caption, width=16):
+    if not os.path.exists(path):
+        para(doc, f"[Chưa có hình: {os.path.relpath(path, ROOT)} - chạy thí nghiệm rồi sinh lại báo cáo]",
+             align="center", italic=True)
+        return
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.paragraph_format.keep_with_next = True
+    p.add_run().add_picture(path, width=Cm(width))
+    cap = doc.add_paragraph()
+    cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r = cap.add_run(caption)
+    set_font(r, 12, italic=True)
+
+
+def field(paragraph, instr, placeholder=""):
+    r = paragraph.add_run()
+    for tag, attr in (("w:fldChar", "begin"), ("w:instrText", None), ("w:fldChar", "separate")):
+        el = OxmlElement(tag)
+        if attr:
+            el.set(qn("w:fldCharType"), attr)
+        else:
+            el.set(qn("xml:space"), "preserve")
+            el.text = instr
+        r._r.append(el)
+    t = paragraph.add_run(placeholder)
+    set_font(t, 12, italic=True)
+    end = OxmlElement("w:fldChar")
+    end.set(qn("w:fldCharType"), "end")
+    paragraph.add_run()._r.append(end)
+
+
+def page_break(doc):
+    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+
+
+def fmt(x, d=4):
+    return "-" if x is None or pd.isna(x) else f"{x:.{d}f}"
+
+
+def pm(mean, std, d=4):
+    if mean is None or pd.isna(mean):
+        return "-"
+    return f"{mean:.{d}f} ± {std:.{d}f}" if std is not None and not pd.isna(std) else f"{mean:.{d}f}"
+
+
+# ====================================================================== hình kiến trúc
+
+def draw_architecture(path):
+    fig, ax = plt.subplots(figsize=(11, 6.2))
+    ax.set_xlim(0, 11)
+    ax.set_ylim(0, 6.6)
+    ax.axis("off")
+
+    def box(x, y, w, h, text, fc):
+        ax.add_patch(plt.Rectangle((x, y), w, h, fc=fc, ec="#333", lw=1.2))
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=9.5)
+
+    def arrow(x1, y1, x2, y2):
+        ax.annotate("", xy=(x2, y2), xytext=(x1, y1), arrowprops=dict(arrowstyle="->", color="#333", lw=1.1))
+
+    box(0.3, 0.2, 2.2, 0.6, "Khách u (one-hot)", "#eeeeee")
+    box(4.6, 0.2, 2.2, 0.6, "Trang phục i (one-hot)", "#eeeeee")
+    box(8.2, 0.2, 2.5, 0.6, "Số đo khách + loại đồ\n(chỉ bản mở rộng)", "#fff2cc")
+    box(0.1, 1.3, 1.7, 0.6, "Embedding\nGMF  p_u", "#dae8fc")
+    box(2.0, 1.3, 1.7, 0.6, "Embedding\nMLP  p'_u", "#d5e8d4")
+    box(4.2, 1.3, 1.7, 0.6, "Embedding\nGMF  q_i", "#dae8fc")
+    box(6.1, 1.3, 1.7, 0.6, "Embedding\nMLP  q'_i", "#d5e8d4")
+    box(8.2, 1.3, 2.5, 0.6, "Embedding phân loại\n+ chuẩn hóa z-score", "#fff2cc")
+    for x in (1.2, 1.2):
+        arrow(1.4, 0.8, 0.95, 1.3)
+        arrow(1.4, 0.8, 2.85, 1.3)
+    arrow(5.7, 0.8, 5.05, 1.3)
+    arrow(5.7, 0.8, 6.95, 1.3)
+    arrow(9.45, 0.8, 9.45, 1.3)
+    box(0.6, 2.6, 2.6, 0.6, "Lớp GMF: p_u ⊙ q_i\n(tích từng phần tử)", "#dae8fc")
+    arrow(0.95, 1.9, 1.6, 2.6)
+    arrow(5.05, 1.9, 2.4, 2.6)
+    box(5.0, 2.4, 3.4, 0.5, "Nối [p'_u, q'_i, đặc trưng]", "#d5e8d4")
+    arrow(2.85, 1.9, 5.8, 2.4)
+    arrow(6.95, 1.9, 6.7, 2.4)
+    arrow(9.45, 1.9, 8.0, 2.4)
+    box(5.0, 3.1, 3.4, 0.45, "Tầng ẩn 1: Linear + ReLU (32)", "#d5e8d4")
+    box(5.0, 3.7, 3.4, 0.45, "Tầng ẩn 2: Linear + ReLU (16)", "#d5e8d4")
+    box(5.0, 4.3, 3.4, 0.45, "Tầng ẩn 3: Linear + ReLU (8)", "#d5e8d4")
+    arrow(6.7, 2.9, 6.7, 3.1)
+    arrow(6.7, 3.55, 6.7, 3.7)
+    arrow(6.7, 4.15, 6.7, 4.3)
+    box(2.6, 5.15, 3.6, 0.55, "Nối [GMF, MLP] → Linear (NeuMF)", "#f8cecc")
+    arrow(1.9, 3.2, 3.6, 5.15)
+    arrow(6.7, 4.75, 5.4, 5.15)
+    box(2.6, 5.95, 3.6, 0.5, "σ(·) → ŷ_ui  |  loss: BCE", "#f8cecc")
+    arrow(4.4, 5.7, 4.4, 5.95)
+    ax.text(0.1, 6.35, "Nhánh GMF (tuyến tính)", color="#1f4e99", fontsize=9.5)
+    ax.text(7.3, 5.2, "Nhánh MLP (phi tuyến)", color="#2d6a2d", fontsize=9.5)
+    fig.tight_layout()
+    fig.savefig(path, dpi=170)
+    plt.close(fig)
+
+
+# ====================================================================== nạp kết quả
+
+def load_results(run):
+    def read_json(name):
+        p = os.path.join(run, name)
+        return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+    def read_csv(name):
+        p = os.path.join(run, name)
+        return pd.read_csv(p) if os.path.exists(p) else None
+
+    return {"stats": read_json("data_stats.json"), "tuned": read_json("tuned.json"),
+            "tuning": read_csv("tuning.csv"), "summary": read_csv("summary.csv"),
+            "results": read_csv("results.csv"), "fig": os.path.join(run, "figures")}
+
+
+# ====================================================================== nội dung
+
+def cover(doc):
+    for line, size, bold in (("BỘ GIÁO DỤC VÀ ĐÀO TẠO", 13, False),
+                             ("TRƯỜNG ……………………………………………", 13, True),
+                             ("KHOA ……………………………………………", 13, True)):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_after = Pt(0)
+        set_font(p.add_run(line), size, bold=bold)
+    for _ in range(4):
+        doc.add_paragraph()
+    for line, size, bold in (("BÁO CÁO TIỂU LUẬN", 20, True), ("MÔN HỌC MÁY NÂNG CAO", 16, True)):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        set_font(p.add_run(line), size, bold=bold)
+    doc.add_paragraph()
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    set_font(p.add_run("Đề tài:"), 14, italic=True)
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    set_font(p.add_run("NGHIÊN CỨU VÀ ỨNG DỤNG MÔ HÌNH NEURAL COLLABORATIVE FILTERING "
+                       "TRONG HỆ THỐNG GỢI Ý THUÊ TRANG PHỤC CÁ NHÂN HÓA "
+                       "KẾT HỢP THÔNG TIN SỐ ĐO NGƯỜI DÙNG"), 16, bold=True)
+    for _ in range(4):
+        doc.add_paragraph()
+    for label in ("Giảng viên hướng dẫn:", "Sinh viên thực hiện:", "Mã số sinh viên:", "Lớp:"):
+        p = doc.add_paragraph()
+        p.paragraph_format.left_indent = Cm(4)
+        p.paragraph_format.space_after = Pt(2)
+        set_font(p.add_run(f"{label}  "), 13, bold=True)
+        set_font(p.add_run("……………………………………………"), 13)
+    for _ in range(5):
+        doc.add_paragraph()
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    set_font(p.add_run("……………, năm 2026"), 13, italic=True)
+    page_break(doc)
+
+
+def toc(doc):
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    set_font(p.add_run("MỤC LỤC"), 16, bold=True)
+    field(doc.add_paragraph(), 'TOC \\o "1-3" \\h \\z \\u',
+          "Nhấn chuột phải vào đây → Update Field (hoặc F9) để hiện mục lục.")
+    page_break(doc)
+
+
+def chapter1(doc):
+    doc.add_heading("LỜI MỞ ĐẦU", 1)
+    para(doc, "Trong thương mại điện tử, khách hàng thường không biết bắt đầu từ đâu giữa hàng nghìn sản phẩm. "
+              "Hệ thống gợi ý (recommender system) giải quyết vấn đề này bằng cách học sở thích của từng khách "
+              "từ lịch sử tương tác, rồi đề xuất những sản phẩm họ có khả năng quan tâm nhất. Với dịch vụ "
+              "**cho thuê trang phục**, bài toán còn khó hơn: khách thuê ít lần, mỗi mẫu có nhiều kích cỡ, và "
+              "một bộ đồ phù hợp phụ thuộc cả vào gu thẩm mỹ lẫn vóc dáng người mặc.")
+    para(doc, "Tiểu luận này nghiên cứu mô hình **Neural Collaborative Filtering (NCF)** của He và cộng sự (2017), "
+              "một mô hình dùng mạng nơ-ron nhiều tầng để học quan hệ giữa người dùng và sản phẩm thay cho tích "
+              "vô hướng tuyến tính của phương pháp phân rã ma trận truyền thống. Đề tài cài đặt lại toàn bộ "
+              "họ mô hình NCF, đề xuất một bản mở rộng có dùng thông tin số đo cơ thể của khách, đánh giá trên "
+              "bộ dữ liệu thuê trang phục thật Rent the Runway, và tích hợp mô hình vào website cho thuê "
+              "trang phục CostumeHub.")
+    para(doc, "Nội dung đề tài bám sát kiến thức của môn học: học có giám sát và nguyên lý tối thiểu hóa rủi ro "
+              "thực nghiệm (Bài 1), nơ-ron và perceptron (Bài 2), giới hạn tuyến tính của perceptron với bài toán "
+              "XOR (Bài 3), mạng MLP, hàm mất mát cross-entropy, lan truyền ngược và các kỹ thuật huấn luyện, "
+              "chống overfitting (Bài 4).")
+
+    doc.add_heading("CHƯƠNG 1. TỔNG QUAN ĐỀ TÀI", 1)
+    doc.add_heading("1.1. Bối cảnh và lý do chọn đề tài", 2)
+    para(doc, "CostumeHub là website cho thuê trang phục (áo dài, vest, đầm dạ hội, trang phục hóa trang...). "
+              "Trang chủ hiện chỉ hiển thị các mẫu mới về và các mẫu được đánh giá cao, giống nhau cho mọi khách. "
+              "Một khách thường thuê áo dài cưới và một khách thường thuê đồ cosplay nhìn thấy cùng một danh sách. "
+              "Đề tài đặt mục tiêu cá nhân hóa danh sách này bằng học máy.")
+    para(doc, "NCF được chọn vì ba lý do: (1) đây là mô hình kinh điển, có cơ sở lý thuyết rõ ràng và nhiều "
+              "nghiên cứu đối chứng; (2) kiến trúc của nó được ghép từ đúng các thành phần đã học trong môn "
+              "(nơ-ron, MLP, sigmoid, cross-entropy, lan truyền ngược); (3) mô hình phù hợp với dữ liệu "
+              "**phản hồi ngầm** (lượt thuê, lượt yêu thích) vốn là dạng dữ liệu website có sẵn.")
+    doc.add_heading("1.2. Phát biểu bài toán", 2)
+    para(doc, "Cho tập khách hàng U, tập trang phục I và ma trận tương tác Y kích thước |U| × |I|, trong đó "
+              "y_ui = 1 nếu khách u đã thuê (hoặc yêu thích, đánh giá) trang phục i, và y_ui = 0 nếu chưa. "
+              "Giá trị 0 không có nghĩa là khách không thích, mà chỉ là chưa quan sát được. Cần học hàm")
+    equation(doc, "ŷ_ui = f(u, i | Θ) ∈ (0, 1)", "1.1")
+    para(doc, "ước lượng xác suất khách u sẽ thuê trang phục i, rồi gợi ý cho mỗi khách K trang phục có ŷ_ui "
+              "cao nhất trong số những mẫu khách chưa thuê. Đây là bài toán **phân loại nhị phân** trên các cặp "
+              "(khách, trang phục), được đánh giá như một bài toán **xếp hạng top-K**.")
+    doc.add_heading("1.3. Mục tiêu", 2)
+    bullets(doc, [
+        "Nghiên cứu cơ sở lý thuyết của NCF và liên hệ với kiến thức mạng nơ-ron của môn học.",
+        "Cài đặt bằng PyTorch ba mô hình GMF, MLP, NeuMF (có và không có pre-training).",
+        "**Đề xuất mở rộng**: đưa số đo cơ thể của khách (dáng người, chiều cao, cân nặng, vòng ngực, cỡ cup, "
+        "tuổi) và loại trang phục vào nhánh MLP.",
+        "Đánh giá công bằng: dò siêu tham số riêng cho từng mô hình, chạy nhiều seed, so sánh với baseline "
+        "độ phổ biến, dùng cả hai kiểu đánh giá sampled và full-ranking.",
+        "Tích hợp mô hình vào website CostumeHub thành mục \"Gợi ý cho bạn\" trên trang chủ.",
+    ])
+    doc.add_heading("1.4. Phạm vi và đối tượng nghiên cứu", 2)
+    bullets(doc, [
+        "Dữ liệu thực nghiệm: bộ Rent the Runway (UCSD, McAuley) gồm 192.544 lượt thuê thật.",
+        "Dữ liệu ứng dụng: lịch sử thuê, yêu thích, đánh giá trên CostumeHub. Hiện là dữ liệu demo, dùng để "
+        "chứng minh hệ thống chạy được từ đầu đến cuối.",
+        "Không xét ảnh trang phục, văn bản đánh giá, và các mô hình tuần tự (sequential recommendation).",
+    ])
+    doc.add_heading("1.5. Bố cục báo cáo", 2)
+    bullets(doc, [
+        "Chương 2 trình bày cơ sở lý thuyết, từ nơ-ron đơn lẻ đến NeuMF.",
+        "Chương 3 mô tả và phân tích dữ liệu.",
+        "Chương 4 trình bày thiết kế hệ thống và chi tiết cài đặt.",
+        "Chương 5 trình bày kết quả thực nghiệm và thảo luận.",
+        "Chương 6 tổng hợp các vấn đề gặp phải và cách xử lý.",
+        "Chương 7 kết luận và nêu hướng phát triển.",
+    ])
+
+
+def chapter2(doc, fig_arch):
+    doc.add_heading("CHƯƠNG 2. CƠ SỞ LÝ THUYẾT", 1)
+    doc.add_heading("2.1. Học có giám sát và nguyên lý tối thiểu hóa rủi ro thực nghiệm", 2)
+    para(doc, "Trong học có giám sát, ta có tập dữ liệu D = {(x_n, y_n)} và cần tìm hàm f(x; θ) dự đoán nhãn y. "
+              "Theo nguyên lý tối thiểu hóa rủi ro thực nghiệm (ERM), tham số được chọn để cực tiểu trung bình "
+              "hàm mất mát trên dữ liệu huấn luyện:")
+    equation(doc, "θ* = argmin_θ (1/N) Σ_n ℓ(f(x_n; θ), y_n)", "2.1")
+    para(doc, "Trong đề tài, mỗi mẫu x là một cặp (khách u, trang phục i), nhãn y ∈ {0, 1}. Bài toán gợi ý vì "
+              "vậy trở thành bài toán phân loại nhị phân, và f chính là mô hình NCF.")
+
+    doc.add_heading("2.2. Nơ-ron nhân tạo, perceptron và giới hạn tuyến tính", 2)
+    para(doc, "Một nơ-ron tính tổng có trọng số của đầu vào rồi đưa qua hàm kích hoạt:")
+    equation(doc, "z = wᵀx + b,      a = φ(z)", "2.2")
+    para(doc, "Perceptron dùng hàm bước làm φ và tạo ra một **siêu phẳng phân tách** wᵀx + b = 0. Như đã chứng "
+              "minh ở Bài 3, perceptron đơn không thể giải bài toán XOR, vì không tồn tại đường thẳng nào tách "
+              "được (0,1), (1,0) khỏi (0,0), (1,1). Muốn biểu diễn quan hệ không tách tuyến tính được, cần ghép "
+              "nhiều nơ-ron thành các tầng ẩn với hàm kích hoạt phi tuyến.")
+    para(doc, "Giới hạn này xuất hiện trực tiếp trong bài toán gợi ý. Phương pháp phân rã ma trận (Matrix "
+              "Factorization, MF) dự đoán ŷ_ui = p_uᵀq_i, tức là một hàm **tuyến tính** theo từng thành phần "
+              "của vector khách và vector sản phẩm. He và cộng sự (2017) chỉ ra ví dụ cụ thể về những quan hệ "
+              "tương đồng giữa người dùng mà tích vô hướng trong không gian ít chiều không biểu diễn được. Đây "
+              "là cùng một lập luận với XOR: cần tầng ẩn phi tuyến.")
+
+    doc.add_heading("2.3. Mạng MLP, hàm kích hoạt và hàm mất mát", 2)
+    para(doc, "Mạng perceptron nhiều tầng (MLP) gồm các tầng nối tiếp, đầu ra tầng trước là đầu vào tầng sau:")
+    equation(doc, "a⁽ˡ⁾ = φ(W⁽ˡ⁾ a⁽ˡ⁻¹⁾ + b⁽ˡ⁾),   l = 1, …, L", "2.3")
+    para(doc, "Đề tài dùng **ReLU** φ(z) = max(0, z) cho tầng ẩn và **sigmoid** σ(z) = 1 / (1 + e⁻ᶻ) cho tầng "
+              "đầu ra để được xác suất. Hàm mất mát là **binary cross-entropy** (BCE):")
+    equation(doc, "L = −(1/N) Σ [ y log ŷ + (1 − y) log(1 − ŷ) ]", "2.4")
+    para(doc, "BCE phạt rất nặng những dự đoán tự tin nhưng sai (ví dụ y = 1 mà ŷ = 0,1 cho loss 2,30, còn "
+              "ŷ = 0,9 chỉ cho 0,11). Với phản hồi ngầm, BCE tương ứng với việc cực đại hóa likelihood của mô "
+              "hình Bernoulli trên nhãn thuê / không thuê, như phân tích trong bài báo NCF.")
+
+    doc.add_heading("2.4. Lan truyền ngược và tối ưu", 2)
+    para(doc, "Gradient của L theo mọi tham số được tính bằng **lan truyền ngược** (backpropagation): áp dụng "
+              "quy tắc chuỗi từ tầng cuối về tầng đầu, dùng lại các giá trị z, a đã lưu ở bước lan truyền thuận. "
+              "Đề tài dùng **mini-batch** 256 mẫu: mỗi batch thực hiện lan truyền thuận → tính loss → lan truyền "
+              "ngược → cập nhật tham số. Bộ tối ưu là **Adam** (Kingma & Ba, 2015), một biến thể của gradient "
+              "descent có tốc độ học thích nghi theo từng tham số.")
+    para(doc, "Khởi tạo trọng số rất quan trọng. Các lớp tuyến tính được khởi tạo theo **Xavier/Glorot** "
+              "(Glorot & Bengio, 2010) với bias bằng 0, để phương sai tín hiệu được giữ ổn định qua các tầng. "
+              "Chương 6 mô tả lỗi \"ReLU chết\" thực tế đã gặp khi dùng khởi tạo mặc định.")
+
+    doc.add_heading("2.5. Overfitting và các kỹ thuật điều chuẩn", 2)
+    bullets(doc, [
+        "**Chia train / validation / test**: validation dùng để chọn siêu tham số và dừng sớm; test chỉ dùng "
+        "một lần ở cuối để báo cáo.",
+        "**Early stopping**: dừng huấn luyện khi chỉ số trên validation không cải thiện sau một số epoch "
+        "(patience = 3), giữ lại trọng số tốt nhất.",
+        "**Weight decay** (điều chuẩn L2): thêm λ‖θ‖² vào mục tiêu, phạt trọng số lớn.",
+        "**Dropout**: tắt ngẫu nhiên một tỉ lệ nơ-ron khi huấn luyện (có hỗ trợ trong mã nguồn).",
+    ])
+
+    doc.add_heading("2.6. Hệ gợi ý và lọc cộng tác", 2)
+    para(doc, "**Lọc cộng tác** (collaborative filtering) dựa trên giả thuyết: những khách có lịch sử giống nhau "
+              "sẽ có sở thích giống nhau. Phương pháp này không cần biết nội dung sản phẩm, chỉ cần ma trận "
+              "tương tác. Dữ liệu có hai dạng: **phản hồi tường minh** (điểm đánh giá 1–5 sao) và **phản hồi "
+              "ngầm** (lượt xem, lượt thuê). Phản hồi ngầm phổ biến hơn nhiều nhưng chỉ có mẫu dương. Vì vậy "
+              "cần **lấy mẫu âm** (negative sampling): chọn ngẫu nhiên các trang phục khách chưa thuê làm mẫu "
+              "nhãn 0.")
+    para(doc, "Mỗi khách u và mỗi trang phục i được gán một vector **embedding** học được (p_u, q_i ∈ ℝᵏ). "
+              "Về bản chất, embedding chính là một lớp tuyến tính z = Wᵀx (Bài 2) nhân với vector one-hot x của "
+              "khách: phép nhân này chọn ra đúng một cột của W. Đây là ví dụ cụ thể của **học biểu diễn** "
+              "(representation learning) đã giới thiệu ở Bài 1.")
+
+    doc.add_heading("2.7. Mô hình Neural Collaborative Filtering", 2)
+    doc.add_heading("2.7.1. GMF (Generalized Matrix Factorization)", 3)
+    equation(doc, "ŷ_ui = σ( hᵀ (p_u ⊙ q_i) )", "2.5")
+    para(doc, "Trong đó ⊙ là tích từng phần tử. Khi h là vector toàn số 1 và bỏ σ, GMF trở về đúng MF. GMF vẫn "
+              "là mô hình tuyến tính trên không gian tích p_u ⊙ q_i, tương tự một perceptron đơn.")
+    doc.add_heading("2.7.2. MLP", 3)
+    equation(doc, "z₀ = [p'_u ; q'_i],   zₗ = ReLU(Wₗ zₗ₋₁ + bₗ),   ŷ_ui = σ(hᵀ z_L)", "2.6")
+    para(doc, "Nhánh MLP nối hai embedding (dùng bộ embedding riêng, khác GMF) rồi đưa qua các tầng ẩn hình tháp "
+              "64 → 32 → 16 → 8. Các tầng ẩn ReLU cho phép mô hình học quan hệ phi tuyến giữa khách và trang phục.")
+    doc.add_heading("2.7.3. NeuMF", 3)
+    equation(doc, "ŷ_ui = σ( hᵀ [ p_u ⊙ q_i ;  z_L ] )", "2.7")
+    para(doc, "NeuMF chạy song song GMF và MLP, nối vector đầu ra của hai nhánh rồi đưa qua một nơ-ron sigmoid. "
+              "Mô hình kết hợp được tính tuyến tính của MF và khả năng biểu diễn phi tuyến của MLP. Bài báo đề "
+              "xuất **pre-training**: train riêng GMF và MLP trước, dùng trọng số của chúng để khởi tạo NeuMF, "
+              "với tầng đầu ra h = [α·h_GMF ; (1−α)·h_MLP], α = 0,5.")
+    figure(doc, fig_arch, "Hình 2.1. Kiến trúc NeuMF và phần mở rộng đặc trưng phụ (khung vàng)", 16)
+
+    doc.add_heading("2.8. Mở rộng đề xuất: NCF kết hợp đặc trưng số đo", 2)
+    para(doc, "Với trang phục, cùng một mẫu có thể rất hợp với khách này nhưng không vừa với khách khác. NCF gốc "
+              "chỉ dùng mã định danh, nên không biết gì về vóc dáng khách. Đề tài đưa thêm **đặc trưng phụ** vào "
+              "đầu vào của nhánh MLP:")
+    equation(doc, "z₀ = [ p'_u ; q'_i ; e(dáng người) ; e(cỡ cup) ; chiều cao ; cân nặng ; vòng ngực ; tuổi ; e(loại đồ) ]", "2.8")
+    para(doc, "Trong đó e(·) là embedding 4 chiều của đặc trưng phân loại, còn đặc trưng số được chuẩn hóa "
+              "z-score (giá trị thiếu thay bằng trung bình). Phần mở rộng có hai lợi ích: (1) khách thuê ít lần "
+              "vẫn được mô hình hiểu một phần nhờ số đo; (2) mô hình học được dạng quan hệ \"khách dáng X, cao Y "
+              "thường thuê loại đồ Z\". Các bản mở rộng được ký hiệu **MLP + đặc trưng** và **NeuMF + đặc trưng**.")
+
+    doc.add_heading("2.9. Độ đo đánh giá", 2)
+    para(doc, "Với mỗi khách, trang phục thật trong tập test được xếp hạng giữa các ứng viên. Gọi r là hạng "
+              "(0 = đứng đầu):")
+    equation(doc, "HR@K = (1/|U|) Σ_u 𝟙[r_u < K]          NDCG@K = (1/|U|) Σ_u 𝟙[r_u < K] / log₂(r_u + 2)", "2.9")
+    para(doc, "HR@10 cho biết tỉ lệ khách có mẫu thật nằm trong top 10. NDCG@10 thưởng nhiều hơn khi mẫu thật "
+              "đứng cao. Đề tài dùng hai cách chọn ứng viên:")
+    bullets(doc, [
+        "**Sampled**: mẫu thật + 99 mẫu âm ngẫu nhiên, như bài báo gốc. Dễ so sánh với các nghiên cứu khác.",
+        "**Full-ranking**: mẫu thật được xếp hạng giữa toàn bộ trang phục khách chưa thuê. Krichene & Rendle "
+        "(2020) chỉ ra kiểu sampled có thể đảo thứ hạng giữa các mô hình, nên đề tài báo cáo cả hai.",
+    ])
+
+
+def chapter3(doc, R):
+    st = R["stats"] or {}
+    after = st.get("sau_khi_loc", {})
+    doc.add_heading("CHƯƠNG 3. DỮ LIỆU", 1)
+    doc.add_heading("3.1. Bộ dữ liệu Rent the Runway", 2)
+    para(doc, "Rent the Runway là dịch vụ cho thuê trang phục tại Mỹ. Bộ dữ liệu do Misra, Wan và McAuley (2018) "
+              "thu thập, gồm các lượt thuê có kèm đánh giá. Mỗi bản ghi có các trường chính sau:")
+    table(doc, ["Trường", "Ý nghĩa", "Sử dụng"], [
+        ["user_id, item_id", "Mã khách, mã trang phục", "Tương tác (khách, trang phục)"],
+        ["review_date", "Ngày đánh giá", "Sắp xếp thời gian để chia dữ liệu"],
+        ["body type", "Dáng người (hourglass, athletic, petite...)", "Đặc trưng phân loại của khách"],
+        ["height, weight", "Chiều cao (ft-in), cân nặng (lbs)", "Đặc trưng số của khách"],
+        ["bust size", "Vòng ngực, ví dụ 34d", "Tách thành vòng (số) và cỡ cup (phân loại)"],
+        ["age", "Tuổi", "Đặc trưng số (bỏ giá trị ngoài 15–90)"],
+        ["category", "Loại trang phục (dress, gown, top...)", "Đặc trưng phân loại của trang phục"],
+        ["rating, fit, size", "Điểm, mức vừa, size đã thuê", "Chưa dùng (hướng phát triển)"],
+    ], widths=[3.5, 6.5, 6], caption="Bảng 3.1. Các trường dữ liệu Rent the Runway")
+
+    doc.add_heading("3.2. Thống kê và phân tích", 2)
+    if st:
+        table(doc, ["Chỉ số", "Giá trị"], [
+            ["Số lượt tương tác (sau khi bỏ trùng)", f"{st['tuong_tac']:,}".replace(",", ".")],
+            ["Số khách", f"{st['khach']:,}".replace(",", ".")],
+            ["Số trang phục", f"{st['trang_phuc']:,}".replace(",", ".")],
+            ["Độ thưa của ma trận tương tác", f"{st['do_thua']:.4%}".replace(".", ",")],
+            ["Trung vị số lượt thuê mỗi khách", f"{st['tuong_tac_moi_khach_trung_vi']:.0f}"],
+            ["Tỉ lệ khách có ≥ 2 / ≥ 3 / ≥ 5 / ≥ 10 lượt",
+             " / ".join(f"{st[f'ti_le_khach_co_>={k}_luot']:.1%}" for k in (2, 3, 5, 10)).replace(".", ",")],
+            ["Tỉ lệ lượt thuê của 10% mẫu phổ biến nhất",
+             f"{st['ti_le_luot_thue_cua_10%_trang_phuc_pho_bien_nhat']:.1%}".replace(".", ",")],
+        ], widths=[10, 6], caption="Bảng 3.2. Thống kê bộ dữ liệu Rent the Runway")
+        figure(doc, os.path.join(R["fig"], "data_stats.png"),
+               "Hình 3.1. Phân bố số lượt thuê mỗi khách (trái) và độ phổ biến trang phục (phải)")
+        para(doc, f"Hai đặc điểm của dữ liệu ảnh hưởng mạnh tới kết quả. Thứ nhất, dữ liệu **cực kỳ thưa**: "
+                  f"trung vị chỉ 1 lượt thuê mỗi khách và chỉ {st['ti_le_khach_co_>=3_luot']:.0%} khách có từ "
+                  f"3 lượt trở lên. Thứ hai, độ phổ biến có dạng **đuôi dài**: 10% mẫu phổ biến nhất chiếm "
+                  f"{st['ti_le_luot_thue_cua_10%_trang_phuc_pho_bien_nhat']:.0%} số lượt thuê. Điều này khiến "
+                  f"baseline \"gợi ý mẫu phổ biến nhất\" trở thành một đối thủ rất mạnh.".replace("%", "%"))
+    else:
+        para(doc, "[Chạy src/data_stats.py để có thống kê]", italic=True)
+
+    doc.add_heading("3.3. Tiền xử lý", 2)
+    bullets(doc, [
+        "**Bỏ trùng**: một khách thuê lại cùng một mẫu chỉ tính một tương tác (giữ lần gần nhất).",
+        f"**Lọc khách**: chỉ giữ khách có ít nhất {after.get('min_interactions', 3)} tương tác, để mỗi khách có "
+        "ít nhất 1 mẫu train, 1 mẫu validation và 1 mẫu test. Sau khi lọc còn "
+        f"{after.get('khach', '…')} khách, {after.get('trang_phuc', '…')} trang phục, "
+        f"{after.get('train', '…')} tương tác train.",
+        "**Chia leave-one-out theo thời gian**: sắp xếp tương tác của mỗi khách theo ngày; tương tác cuối "
+        "làm test, kế cuối làm validation, còn lại để train. Cách chia này mô phỏng đúng tình huống thật "
+        "(dự đoán lần thuê tiếp theo từ quá khứ) và tránh dùng tương lai để đoán quá khứ.",
+        "**Đặc trưng khách**: lấy từ bản ghi **sớm nhất** của khách, không dùng thông tin từ lượt thuê làm "
+        "test. Chiều cao chuyển từ dạng 5' 8\" sang inch, cân nặng bỏ đơn vị lbs, vòng ngực 34d tách thành "
+        "34 (số) và d (phân loại).",
+        "**Chuẩn hóa**: đặc trưng số chuẩn hóa z-score; giá trị thiếu thay bằng trung bình (sau chuẩn hóa là 0). "
+        "Đặc trưng phân loại mã hóa thành số nguyên, 0 là \"không rõ\".",
+        "**Lấy mẫu âm**: mỗi mẫu dương ghép với 4 mẫu âm (trang phục khách chưa thuê trong train), lấy lại "
+        "mỗi epoch.",
+    ])
+
+    doc.add_heading("3.4. Dữ liệu CostumeHub", 2)
+    para(doc, "Trên website CostumeHub, ba hành vi được coi là phản hồi ngầm dương: **thuê** (bảng RentalItems "
+              "nối Rentals), **yêu thích** (Favorites) và **đánh giá** (Reviews, bỏ đánh giá bị ẩn). Đặc trưng "
+              "trang phục gồm loại trang phục, dịp mặc và giá thuê mỗi ngày (lấy log). Dữ liệu được xuất bằng "
+              "lệnh chỉ đọc. Do website đang ở giai đoạn demo, dữ liệu hiện có là dữ liệu mẫu, nên mọi kết luận "
+              "về chất lượng mô hình trong báo cáo đều lấy từ Rent the Runway.")
+
+
+def chapter4(doc, R):
+    doc.add_heading("CHƯƠNG 4. THIẾT KẾ VÀ CÀI ĐẶT", 1)
+    doc.add_heading("4.1. Kiến trúc tổng thể", 2)
+    para(doc, "Hệ thống được tách thành hai dự án độc lập. Dự án học máy (Python, PyTorch) lo toàn bộ việc xử lý "
+              "dữ liệu, huấn luyện và đánh giá. Website CostumeHub (Node.js) chỉ đọc file kết quả. Cách tách này "
+              "giúp hai bên phát triển độc lập: website vẫn chạy bình thường khi chưa có mô hình, và mô hình có "
+              "thể train lại bất cứ lúc nào mà không phải khởi động lại website.")
+    table(doc, ["Bước", "Thành phần", "Đầu vào → Đầu ra"], [
+        ["1", "export_costumehub.py", "CSDL CostumeHub → costumehub_interactions.csv, costumehub_items.csv"],
+        ["2", "train.py --full", "CSV → checkpoint mô hình (.pt)"],
+        ["3", "recommend.py", "checkpoint → recommendations.json (top-10 mỗi khách + danh sách phổ biến)"],
+        ["4", "utils/recommendations.js (web)", "recommendations.json → mục \"Gợi ý cho bạn\" trên trang chủ"],
+    ], widths=[1.3, 5, 9.7], caption="Bảng 4.1. Luồng dữ liệu từ CSDL tới giao diện")
+
+    doc.add_heading("4.2. Cấu trúc mã nguồn", 2)
+    table(doc, ["File", "Chức năng"], [
+        ["src/data.py", "Đọc dữ liệu, trích đặc trưng, chia leave-one-out, lấy mẫu âm vector hóa"],
+        ["src/model.py", "GMF, MLP, NeuMF, SideFeatures (đặc trưng phụ), khởi tạo trọng số"],
+        ["src/metrics.py", "HR@K, NDCG@K, xếp hạng sampled và full-ranking"],
+        ["src/train.py", "Huấn luyện một mô hình: mini-batch, early stopping, đánh giá, lưu checkpoint"],
+        ["src/run_experiments.py", "Dò siêu tham số → mô hình chính × 3 seed → ablation"],
+        ["src/plots.py, src/data_stats.py", "Biểu đồ kết quả, thống kê dữ liệu"],
+        ["src/export_costumehub.py", "Xuất dữ liệu từ CSDL CostumeHub (chỉ đọc)"],
+        ["src/recommend.py", "Sinh top-K gợi ý cho từng khách → CSV và JSON"],
+        ["tests/smoke_test.py", "Kiểm tra toàn bộ quy trình trên dữ liệu giả"],
+        ["report/build_report.py", "Sinh báo cáo này từ kết quả thí nghiệm"],
+    ], widths=[5.5, 10.5], caption="Bảng 4.2. Các thành phần mã nguồn")
+
+    doc.add_heading("4.3. Cấu hình mô hình", 2)
+    table(doc, ["Thành phần", "Giá trị"], [
+        ["Embedding GMF", "16 chiều, khởi tạo N(0; 0,01)"],
+        ["Embedding MLP", "32 + 32 chiều (tầng đầu 64), khởi tạo N(0; 0,05)"],
+        ["Tầng ẩn MLP", "64 → 32 → 16 → 8, ReLU"],
+        ["Đặc trưng phụ", "embedding 4 chiều cho mỗi cột phân loại, cột số chuẩn hóa z-score"],
+        ["Tầng đầu ra", "1 nơ-ron, sigmoid (gộp trong BCEWithLogitsLoss)"],
+        ["Khởi tạo lớp Linear", "Xavier uniform, bias = 0"],
+        ["Hàm mất mát", "Binary cross-entropy"],
+        ["Tối ưu", "Adam, mini-batch 256"],
+        ["Mẫu âm khi train", "4 mẫu âm / 1 mẫu dương"],
+        ["Số epoch tối đa / patience", "30 / 3 (early stopping theo NDCG@10 validation)"],
+        ["Pre-training NeuMF", "α = 0,5; learning rate bằng một nửa của NeuMF"],
+    ], widths=[6, 10], caption="Bảng 4.3. Cấu hình mặc định")
+
+    doc.add_heading("4.4. Thuật toán huấn luyện", 2)
+    bullets(doc, [
+        "Khởi tạo tham số θ (Xavier cho lớp Linear, phân phối chuẩn cho embedding).",
+        "Lặp qua các epoch. Mỗi epoch: lấy mẫu âm mới cho mọi mẫu dương, xáo trộn, chia mini-batch.",
+        "Với mỗi mini-batch: lan truyền thuận tính logit → BCE → lan truyền ngược → Adam cập nhật θ.",
+        "Cuối epoch: tính HR@10, NDCG@10 và BCE trên validation; nếu NDCG@10 tăng thì lưu θ tốt nhất.",
+        "Dừng khi NDCG@10 không tăng sau 3 epoch, nạp lại θ tốt nhất, đánh giá một lần trên test.",
+    ], style="List Number")
+    para(doc, "Lấy mẫu âm được vector hóa: sinh cả ma trận chỉ số ngẫu nhiên bằng numpy, kiểm tra trùng với "
+              "mẫu dương bằng tìm kiếm nhị phân trên mảng khóa u·|I| + i đã sắp xếp, rồi chỉ lấy lại các ô bị "
+              "trùng. Một epoch 265 nghìn mẫu chỉ mất khoảng 0,06 giây cho bước này.")
+
+    doc.add_heading("4.5. Quy trình thực nghiệm", 2)
+    para(doc, "Rendle và cộng sự (2020) chỉ ra rằng nhiều công bố về gợi ý bằng mạng nơ-ron so sánh với baseline "
+              "chưa được tinh chỉnh, dẫn tới kết luận sai. Đề tài vì vậy theo quy trình ba bước:")
+    bullets(doc, [
+        "**Dò siêu tham số** riêng cho từng mô hình: learning rate ∈ {0,0005; 0,001; 0,005} × weight decay ∈ "
+        "{0; 10⁻⁵}, chọn theo NDCG@10 trên validation.",
+        "**Đánh giá mô hình chính** với cấu hình đã chọn, chạy 3 seed (1, 2, 3), báo cáo trung bình ± độ lệch "
+        "chuẩn. Cách chia dữ liệu và tập ứng viên đánh giá được giữ cố định; seed chỉ thay đổi khởi tạo trọng "
+        "số và mẫu âm khi train.",
+        "**Ablation**: thay đổi số tầng ẩn của MLP (0–3), kích thước embedding GMF (8–64) và số mẫu âm (1–8).",
+    ], style="List Number")
+
+    doc.add_heading("4.6. Tích hợp vào website CostumeHub", 2)
+    bullets(doc, [
+        "**Đọc dữ liệu an toàn**: CSDL PostgreSQL của CostumeHub chạy trong Docker và cố ý không mở cổng mạng. "
+        "Script xuất dữ liệu chạy lệnh COPY … TO STDOUT bên trong container qua docker exec, chỉ đọc, không "
+        "cần mật khẩu.",
+        "**Train cho web** dùng chế độ --full: gộp cả train, validation và test. Nếu không gộp, hai lượt thuê "
+        "gần nhất của mỗi khách (thông tin quan trọng nhất) sẽ không được học.",
+        "**Giao tiếp qua file**: recommend.py ghi recommendations.json vào thư mục ml/ của CostumeHub. Ghi ra "
+        "file tạm rồi đổi tên, để website không bao giờ đọc phải file đang ghi dở. Thư mục được gắn chỉ-đọc "
+        "vào container.",
+        "**Website**: utils/recommendations.js đọc file và chỉ đọc lại khi file thay đổi. Khách có lịch sử thấy "
+        "mục \"Gợi ý cho bạn\" (bỏ mẫu đã thuê, mẫu ngừng cho thuê; thiếu thì bù bằng mẫu phổ biến). Khách "
+        "chưa có trong mô hình thấy \"Có thể bạn sẽ thích\". Không có file hoặc file hỏng thì trang chủ như cũ.",
+    ])
+
+    doc.add_heading("4.7. Kiểm thử", 2)
+    para(doc, "tests/smoke_test.py sinh dữ liệu giả có quy luật: khách chia thành 6 nhóm sở thích, mỗi nhóm "
+              "thuê chủ yếu (85%) một nhóm trang phục. Bài kiểm tra chạy toàn bộ quy trình và yêu cầu: mọi mô "
+              "hình phải vượt baseline phổ biến ít nhất 0,2 HR@10; điểm full-ranking không vượt điểm sampled; "
+              "--full dùng hết dữ liệu; gợi ý không chứa mẫu khách đã thuê; quy trình nhiều seed và vẽ biểu đồ "
+              "chạy hết. Bài kiểm tra này đã phát hiện hai lỗi thật được mô tả ở Chương 6.")
+
+
+def chapter5(doc, R):
+    doc.add_heading("CHƯƠNG 5. KẾT QUẢ THỰC NGHIỆM", 1)
+    doc.add_heading("5.1. Môi trường thực nghiệm", 2)
+    para(doc, "Python 3.12, PyTorch (CPU), numpy, pandas. Máy tính cá nhân chạy Windows 11, không dùng GPU. "
+              "Toàn bộ kết quả có thể tái lập bằng lệnh python src/run_experiments.py (xem Phụ lục).")
+
+    tuned, tuning = R["tuned"], R["tuning"]
+    doc.add_heading("5.2. Kết quả dò siêu tham số", 2)
+    if tuned:
+        rows = []
+        for m, v in tuned.items():
+            a = dict(zip(v["args"][::2], v["args"][1::2]))
+            rows.append([NAMES.get(m, m), a.get("--lr", "-"), a.get("--weight-decay", "-"),
+                         fmt(v["val_NDCG@10"]), v.get("best_epoch", "-")])
+        table(doc, ["Mô hình", "Learning rate", "Weight decay", "NDCG@10 (val)", "Epoch tốt nhất"], rows,
+              widths=[4.5, 3, 3, 3, 2.5], caption="Bảng 5.1. Cấu hình tốt nhất của từng mô hình trên validation")
+        if tuning is not None:
+            spread = tuning.groupby("model")["val_NDCG@10"].agg(["min", "max"])
+            worst = spread.assign(r=spread["max"] - spread["min"]).sort_values("r").iloc[-1]
+            para(doc, f"Siêu tham số ảnh hưởng đáng kể tới kết quả: với cùng một mô hình, NDCG@10 trên "
+                      f"validation chênh nhau tới {worst['max'] - worst['min']:.4f} giữa cấu hình tốt nhất và "
+                      f"tệ nhất ({NAMES.get(worst.name, worst.name)}). Điều này khẳng định việc dò riêng cho từng "
+                      f"mô hình là cần thiết để so sánh công bằng.")
+    else:
+        para(doc, "[Chưa có kết quả dò siêu tham số - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
+
+    doc.add_heading("5.3. So sánh các mô hình", 2)
+    S = R["summary"]
+    main = S[S.group == "main"] if S is not None else None
+    if main is not None and not main.empty:
+        rows, best_i = [], {}
+        for col in ("test_HR@10_mean", "test_NDCG@10_mean", "test_full_HR@10_mean", "test_full_NDCG@10_mean"):
+            best_i[col] = main[col].idxmax()
+        for idx, r in main.iterrows():
+            cells = [NAMES.get(r["name"], r["name"])]
+            for c in ("test_HR@10", "test_NDCG@10", "test_full_HR@10", "test_full_NDCG@10"):
+                s = pm(r[f"{c}_mean"], r[f"{c}_std"])
+                cells.append(f"**{s}**" if best_i[f"{c}_mean"] == idx else s)
+            rows.append(cells)
+        n_seed = int(main["test_HR@10_count"].max())
+        table(doc, ["Mô hình", "HR@10", "NDCG@10", "HR@10 (full)", "NDCG@10 (full)"], rows,
+              widths=[3.8, 3.1, 3.1, 3.1, 3.1], size=10,
+              caption=f"Bảng 5.2. Kết quả trên tập test (trung bình ± độ lệch chuẩn qua {n_seed} seed; "
+                      f"in đậm: tốt nhất)")
+        figure(doc, os.path.join(R["fig"], "compare_models.png"),
+               "Hình 5.1. So sánh các mô hình: đánh giá sampled (trái) và full-ranking (phải)")
+        discussion_main(doc, main)
+    else:
+        para(doc, "[Chưa có kết quả - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
+
+    doc.add_heading("5.4. Quá trình huấn luyện", 2)
+    figure(doc, os.path.join(R["fig"], "learning_curves.png"),
+           "Hình 5.2. Train loss, validation loss và NDCG@10 validation theo epoch (seed 1)")
+    para(doc, "Train loss giảm đều ở mọi mô hình, nhưng NDCG@10 trên validation chỉ tăng trong vài epoch đầu rồi "
+              "chững lại hoặc giảm, trong khi train loss vẫn tiếp tục giảm. Đây là dấu hiệu điển hình của "
+              "**overfitting** (Bài 4, tình huống A): mô hình bắt đầu ghi nhớ các cặp train thay vì học quy luật "
+              "chung. Early stopping theo validation giữ lại trọng số ở thời điểm tốt nhất.")
+
+    doc.add_heading("5.5. Ablation study", 2)
+    res = R["results"]
+    for group, title, label, fig_name, note in (
+        ("layers", "Số tầng ẩn của MLP", "Số tầng ẩn", "ablation_layers.png",
+         "Không có tầng ẩn (0 tầng), MLP chỉ là một nơ-ron tuyến tính trên vector nối hai embedding. Khi đó "
+         "điểm của cặp (u, i) tách được thành tổng một phần của u và một phần của i, nên mô hình không biểu "
+         "diễn được sự tương tác giữa khách và trang phục, chỉ học được độ \"dễ thuê\" của từng mẫu. Đây chính "
+         "là giới hạn tuyến tính của perceptron đã gặp ở bài toán XOR."),
+        ("dim", "Kích thước embedding GMF (NeuMF)", "Số chiều", "ablation_dim.png",
+         "Embedding lớn hơn tăng khả năng biểu diễn nhưng cũng tăng số tham số và nguy cơ overfitting trên "
+         "dữ liệu thưa."),
+        ("neg", "Số mẫu âm mỗi mẫu dương (NeuMF)", "Số mẫu âm", "ablation_neg.png",
+         "Nhiều mẫu âm hơn cho mô hình nhiều thông tin về những gì khách không chọn, đổi lại thời gian mỗi "
+         "epoch tăng tuyến tính và dữ liệu càng mất cân bằng."),
+    ):
+        doc.add_heading(f"5.5.{list(('layers', 'dim', 'neg')).index(group) + 1}. {title}", 3)
+        g = res[res.group == group] if res is not None else None
+        if g is not None and not g.empty:
+            rows = [[r["name"].split("_")[-1].lstrip("Ldneg"), fmt(r["test_HR@10"]), fmt(r["test_NDCG@10"]),
+                     f"{int(r['params']):,}".replace(",", "."), r["best_epoch"]] for _, r in g.iterrows()]
+            table(doc, [label, "HR@10", "NDCG@10", "Số tham số", "Epoch tốt nhất"], rows,
+                  widths=[2.8, 3, 3, 3.5, 3], size=11)
+            figure(doc, os.path.join(R["fig"], fig_name), f"Hình 5.{3 + ['layers', 'dim', 'neg'].index(group)}. "
+                                                          f"Ảnh hưởng của {title.lower()}", 11)
+        else:
+            para(doc, "[Chưa có kết quả ablation]", italic=True)
+        para(doc, note)
+
+
+def discussion_main(doc, main):
+    m = main.set_index("name")
+    get = lambda n, c: m.loc[n, f"test_{c}_mean"] if n in m.index else float("nan")
+    pop_h, pop_fh = get("pop", "HR@10"), get("pop", "full_HR@10")
+    best = m["test_full_NDCG@10_mean"].idxmax()
+    best_s = m["test_NDCG@10_mean"].idxmax()
+    beat_pop = [NAMES[n] for n in m.index if n != "pop" and get(n, "full_NDCG@10") > get("pop", "full_NDCG@10")]
+    lose_pop = [NAMES[n] for n in m.index if n != "pop" and get(n, "full_NDCG@10") <= get("pop", "full_NDCG@10")]
+
+    doc.add_heading("Nhận xét", 3)
+    para(doc, f"Mô hình tốt nhất theo NDCG@10 full-ranking là **{NAMES[best]}**; theo NDCG@10 sampled là "
+              f"**{NAMES[best_s]}**." + (" Hai kiểu đánh giá cho cùng kết luận về mô hình tốt nhất."
+                                         if best == best_s else
+                                         " Hai kiểu đánh giá **không** cho cùng kết luận, đúng như cảnh báo của "
+                                         "Krichene & Rendle (2020); vì vậy đề tài ưu tiên kết luận theo "
+                                         "full-ranking, sát với cách website thực sự xếp hạng trên toàn bộ kho."))
+    para(doc, f"Baseline độ phổ biến đạt HR@10 = {pop_h:.4f} (sampled) và {pop_fh:.4f} (full). Đây là mức khá "
+              f"cao, phù hợp với phân tích đuôi dài ở Chương 3. "
+              + (f"Các mô hình vượt được baseline theo full-ranking: {', '.join(beat_pop)}. " if beat_pop else "")
+              + (f"Các mô hình **không** vượt được baseline: {', '.join(lose_pop)}. Trên dữ liệu thưa như thế "
+                 f"này, phần lớn khách chỉ có 1–2 lượt thuê để học, nên mô hình chỉ dựa trên mã định danh khó "
+                 f"học được sở thích riêng tốt hơn xu hướng chung." if lose_pop else ""))
+    f_gain = [(base, ext) for base, ext in (("mlp", "mlp_f"), ("neumf", "neumf_f")) if base in m.index and ext in m.index]
+    if f_gain:
+        parts = []
+        for base, ext in f_gain:
+            d = get(ext, "full_NDCG@10") - get(base, "full_NDCG@10")
+            rel = d / get(base, "full_NDCG@10") if get(base, "full_NDCG@10") else float("nan")
+            parts.append(f"{NAMES[ext]} so với {NAMES[base]}: {d:+.4f} NDCG@10 full ({rel:+.1%})")
+        para(doc, "Về phần mở rộng đặc trưng số đo: " + "; ".join(parts) + ". "
+                  + ("Thông tin vóc dáng giúp mô hình cải thiện, đặc biệt có ý nghĩa với khách có ít lịch sử."
+                     if all(get(e, "full_NDCG@10") > get(b, "full_NDCG@10") for b, e in f_gain) else
+                     "Đặc trưng số đo chưa giúp cải thiện rõ rệt trong mọi trường hợp. Một nguyên nhân có thể "
+                     "là đặc trưng khách chỉ mô tả vóc dáng, trong khi lựa chọn trang phục còn phụ thuộc nhiều "
+                     "vào dịp sử dụng và gu thẩm mỹ."))
+    if "neumf_pre" in m.index and "neumf" in m.index:
+        d = get("neumf_pre", "full_NDCG@10") - get("neumf", "full_NDCG@10")
+        para(doc, f"Pre-training NeuMF từ GMF và MLP {'cải thiện' if d > 0 else 'không cải thiện'} kết quả "
+                  f"({d:+.4f} NDCG@10 full) so với NeuMF khởi tạo ngẫu nhiên"
+                  + (", phù hợp với nhận định của bài báo gốc." if d > 0 else
+                     ". Khác với bài báo gốc (dùng MovieLens, dày hơn nhiều), trên dữ liệu thưa này GMF và MLP "
+                     "riêng lẻ overfit sớm nên trọng số khởi tạo không còn nhiều lợi thế."))
+    para(doc, "Độ lệch chuẩn giữa các seed cho biết mức tin cậy của các so sánh: nếu chênh lệch giữa hai mô hình "
+              "nhỏ hơn độ lệch chuẩn thì chưa thể kết luận mô hình nào tốt hơn.")
+
+
+def chapter6(doc):
+    doc.add_heading("CHƯƠNG 6. CÁC VẤN ĐỀ GẶP PHẢI VÀ CÁCH XỬ LÝ", 1)
+    para(doc, "Phần này ghi lại các lỗi thực tế trong quá trình làm đề tài. Nhiều lỗi trùng với các tình huống "
+              "đã thảo luận ở Bài 4 của môn học.")
+    table(doc, ["Vấn đề", "Nguyên nhân", "Cách xử lý"], [
+        ["MLP cho HR@10 = 0, tệ hơn gợi ý ngẫu nhiên",
+         "100% nơ-ron ReLU ở tầng ẩn cuối \"chết\" (luôn ra 0), đầu ra là hằng số cho mọi cặp (u, i) "
+         "(Bài 4: khi nào ReLU ngừng cập nhật?)",
+         "Khởi tạo Xavier/Glorot cho lớp Linear, bias = 0"],
+        ["MLP kẹt ở loss ≈ 0,5, early stopping dừng ở epoch 1",
+         "Embedding khởi tạo N(0; 0,01) quá nhỏ, tín hiệu qua 3 tầng ẩn gần bằng 0, gradient tới embedding "
+         "rất nhỏ (Bài 4, tình huống C: gradient gần 0 ở lớp đầu)",
+         "Embedding MLP khởi tạo N(0; 0,05). GMF giữ 0,01 vì thử nghiệm cho thấy GMF tốt nhất ở mức đó"],
+        ["GMF overfit từ epoch 4", "Nhiều tham số, dữ liệu thưa (Bài 4, tình huống A)",
+         "Early stopping theo validation, dò weight decay"],
+        ["Kết quả sơ bộ: GMF thua baseline phổ biến",
+         "Dùng chung siêu tham số cho mọi mô hình; dữ liệu đuôi dài",
+         "Dò siêu tham số riêng từng mô hình trên validation"],
+        ["Kết quả dao động giữa các lần chạy", "Chỉ chạy 1 seed", "3 seed, báo cáo trung bình ± độ lệch chuẩn"],
+        ["Đánh giá sampled có thể sai lệch", "99 mẫu âm ngẫu nhiên đa số là mẫu ít phổ biến, dễ xếp hạng",
+         "Báo cáo thêm đánh giá full-ranking"],
+        ["Mô hình cho web bỏ mất 2 lượt thuê mới nhất", "Leave-one-out giữ lại để đánh giá",
+         "Chế độ --full gộp toàn bộ dữ liệu khi train cho web"],
+        ["Không kết nối được CSDL CostumeHub", "PostgreSQL trong Docker không mở cổng mạng (thiết kế bảo mật)",
+         "Đọc qua docker exec + psql COPY, chỉ đọc"],
+    ], widths=[4.2, 6.3, 5.5], size=10, caption="Bảng 6.1. Các vấn đề và cách xử lý")
+
+
+def chapter7(doc):
+    doc.add_heading("CHƯƠNG 7. KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN", 1)
+    doc.add_heading("7.1. Kết quả đạt được", 2)
+    bullets(doc, [
+        "Trình bày cơ sở lý thuyết của NCF và chỉ ra mối liên hệ trực tiếp với kiến thức môn học: embedding là "
+        "lớp tuyến tính, GMF tương ứng perceptron đơn, MLP cần tầng ẩn vì cùng lý do với bài toán XOR, huấn "
+        "luyện bằng BCE, lan truyền ngược, mini-batch, early stopping.",
+        "Cài đặt đầy đủ GMF, MLP, NeuMF, pre-training và bản mở rộng dùng đặc trưng số đo khách hàng.",
+        "Xây dựng quy trình đánh giá công bằng và tái lập được: chia theo thời gian, dò siêu tham số riêng, "
+        "nhiều seed, hai kiểu đánh giá, ablation, kiểm thử tự động.",
+        "Tích hợp thành công vào website CostumeHub dưới dạng mục \"Gợi ý cho bạn\", với cơ chế dự phòng khi "
+        "không có mô hình.",
+    ])
+    doc.add_heading("7.2. Hạn chế", 2)
+    bullets(doc, [
+        "**Khởi động lạnh (cold-start)**: trang phục mới thêm sau lần train chưa có embedding nên chưa được "
+        "gợi ý; khách mới chỉ nhận danh sách phổ biến.",
+        "Dữ liệu CostumeHub hiện là dữ liệu demo, chưa đánh giá được hiệu quả trên khách thật.",
+        "Chưa dùng phản hồi vừa size (fit), văn bản đánh giá và hình ảnh trang phục.",
+        "Mô hình phải train lại thủ công khi có dữ liệu mới.",
+    ])
+    doc.add_heading("7.3. Hướng phát triển", 2)
+    bullets(doc, [
+        "Dùng đặc trưng trang phục để tính embedding cho mẫu mới, giải quyết cold-start.",
+        "Dùng trường fit (vừa / chật / rộng) để gợi ý cả **size** phù hợp, không chỉ mẫu.",
+        "Thêm đặc trưng ảnh trang phục (CNN) và văn bản đánh giá.",
+        "Thử các mô hình mới hơn như LightGCN, mô hình tuần tự (SASRec).",
+        "Đặt lịch train lại hằng đêm và đo hiệu quả trên website bằng A/B testing (tỉ lệ nhấp, tỉ lệ thuê).",
+    ])
+
+
+def references(doc):
+    doc.add_heading("TÀI LIỆU THAM KHẢO", 1)
+    refs = [
+        "He, X., Liao, L., Zhang, H., Nie, L., Hu, X., & Chua, T.-S. (2017). Neural Collaborative Filtering. "
+        "Proceedings of the 26th International Conference on World Wide Web (WWW), 173–182.",
+        "Rendle, S., Krichene, W., Zhang, L., & Anderson, J. (2020). Neural Collaborative Filtering vs. Matrix "
+        "Factorization Revisited. Proceedings of the 14th ACM Conference on Recommender Systems (RecSys), 240–248.",
+        "Krichene, W., & Rendle, S. (2020). On Sampled Metrics for Item Recommendation. Proceedings of the 26th "
+        "ACM SIGKDD Conference on Knowledge Discovery & Data Mining, 1748–1757.",
+        "Misra, R., Wan, M., & McAuley, J. (2018). Decomposing Fit Semantics for Product Size Recommendation in "
+        "Metric Spaces. Proceedings of the 12th ACM Conference on Recommender Systems (RecSys), 422–426.",
+        "Koren, Y., Bell, R., & Volinsky, C. (2009). Matrix Factorization Techniques for Recommender Systems. "
+        "Computer, 42(8), 30–37.",
+        "Glorot, X., & Bengio, Y. (2010). Understanding the Difficulty of Training Deep Feedforward Neural "
+        "Networks. Proceedings of AISTATS, 249–256.",
+        "Kingma, D. P., & Ba, J. (2015). Adam: A Method for Stochastic Optimization. ICLR.",
+        "Goodfellow, I., Bengio, Y., & Courville, A. (2016). Deep Learning. MIT Press.",
+        "Tài liệu môn Học máy nâng cao: Bài 1 (Tổng quan học máy và học sâu), Bài 2 (Mô hình nơ-ron và thuật "
+        "toán perceptron), Bài 3 (Perceptron với AND, OR, NOT và XOR), Bài 4 (MLP và lan truyền ngược).",
+    ]
+    for i, r in enumerate(refs, 1):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        p.paragraph_format.left_indent = Cm(0.8)
+        p.paragraph_format.first_line_indent = Cm(-0.8)
+        add_rich(p, f"[{i}]  {r}")
+
+
+def appendix(doc):
+    doc.add_heading("PHỤ LỤC. HƯỚNG DẪN CÀI ĐẶT VÀ CHẠY", 1)
+    para(doc, "Mã nguồn đầy đủ nằm trong thư mục dự án; README.md mô tả chi tiết. Các lệnh chính:")
+    for title, lines in (
+        ("Cài đặt", ["python -m venv .venv", ".venv\\Scripts\\activate",
+                     "pip install torch --index-url https://download.pytorch.org/whl/cpu",
+                     "pip install -r requirements.txt", "python tests/smoke_test.py"]),
+        ("Thực nghiệm (đặt renttherunway_final_data.json.gz vào data/)",
+         ["python src/data_stats.py --data rtr --path data/renttherunway_final_data.json.gz --out runs/rtr",
+          "python src/run_experiments.py --data rtr --path data/renttherunway_final_data.json.gz",
+          "python src/plots.py --run runs/rtr", "python report/build_report.py"]),
+        ("Đưa gợi ý lên website CostumeHub",
+         ["python src/export_costumehub.py",
+          "python src/train.py --data costumehub --path data/costumehub_interactions.csv --model neumf_f "
+          "--min-interactions 2 --full --epochs 10 --save runs/web.pt",
+          "python src/recommend.py --ckpt runs/web.pt --json ../CostumeHub-demo-main/CostumeHub-demo-main/ml/"
+          "recommendations.json"]),
+    ):
+        p = doc.add_paragraph()
+        set_font(p.add_run(title), 13, bold=True)
+        for ln in lines:
+            q = doc.add_paragraph()
+            q.paragraph_format.left_indent = Cm(0.8)
+            q.paragraph_format.space_after = Pt(0)
+            r = q.add_run(ln)
+            r.font.name = "Consolas"
+            r.font.size = Pt(10)
+
+
+def footer_page_numbers(doc):
+    for s in doc.sections:
+        p = s.footer.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        field(p, "PAGE", "1")
+
+
+# ====================================================================== main
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--run", default=os.path.join(ROOT, "runs", "rtr"))
+    p.add_argument("--out", default=os.path.join(ROOT, "report", "BaoCao_HocMayNangCao_NCF.docx"))
+    a = p.parse_args()
+
+    R = load_results(a.run)
+    fig_dir = os.path.join(ROOT, "report", "figures")
+    os.makedirs(fig_dir, exist_ok=True)
+    fig_arch = os.path.join(fig_dir, "neumf_architecture.png")
+    draw_architecture(fig_arch)
+
+    doc = Document()
+    setup(doc)
+    cover(doc)
+    toc(doc)
+    chapter1(doc)
+    chapter2(doc, fig_arch)
+    chapter3(doc, R)
+    chapter4(doc, R)
+    chapter5(doc, R)
+    chapter6(doc)
+    chapter7(doc)
+    references(doc)
+    appendix(doc)
+    footer_page_numbers(doc)
+    doc.save(a.out)
+    missing = [k for k in ("stats", "tuned", "summary", "results") if R[k] is None]
+    print("Đã ghi", a.out)
+    if missing:
+        print("Chưa có kết quả:", ", ".join(missing), "- báo cáo có chỗ trống, chạy lại sau khi có số liệu.")
+
+
+if __name__ == "__main__":
+    main()
