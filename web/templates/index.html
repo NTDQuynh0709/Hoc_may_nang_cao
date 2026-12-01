@@ -46,8 +46,8 @@
 
     <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
     <section id="choose">
-      <p class="muted" style="margin:12px 0 0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
-        Danh sách lọc theo dịp bạn chọn bên trái.</p>
+      <div class="choose-top"><p class="muted" style="margin:0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
+        Danh sách lọc theo dịp bạn chọn bên trái.</p><nav class="pager" data-pager aria-label="Trang"></nav></div>
       <div class="grid">
         {% for p in products %}
         <label class="card pick" data-occ="{{ p.occ|join('|') }}">
@@ -59,6 +59,7 @@
         </label>
         {% endfor %}
       </div>
+      <nav class="pager" data-pager aria-label="Trang"></nav>
       <div class="chooser-bar"><div><div id="bar-count">Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.</div>
         <div class="bar-err" id="bar-err"></div></div>
         <button type="button" class="go" data-view="look">Xem lookbook của tôi →</button></div>
@@ -137,7 +138,7 @@ async function update() {
   render();
 }
 f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showAlert(); schedule(); } });
-f.addEventListener('change', e => { if (e.target.name === 'dip') { filterPicks(); schedule(100); } });
+f.addEventListener('change', e => { if (e.target.name === 'dip') { page = 1; filterPicks(); schedule(100); } });
 
 async function updateBody() {
   const q = new URLSearchParams(['height', 'weight', 'bust', 'waist', 'hip'].map(k => [k, f[k].value]));
@@ -242,11 +243,30 @@ function show(v) {
 }
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
 document.getElementById('to-choose').onclick = () => show('choose');
+// lọc theo dịp rồi chia trang, mỗi trang PER mẫu; mẫu đã chọn ở trang khác vẫn được giữ (ô vẫn nằm trong form)
+const PER = 12;
+let page = 1;
 function filterPicks() {
   const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
-  picks.forEach(c => c.style.display = c.querySelector('input').checked || !dips.length ||
-    dips.some(d => c.dataset.occ.split('|').includes(d)) ? '' : 'none');
+  const list = picks.filter(c => !dips.length || dips.some(d => c.dataset.occ.split('|').includes(d)));
+  const pages = Math.max(1, Math.ceil(list.length / PER));
+  page = Math.min(page, pages);
+  picks.forEach(c => c.style.display = 'none');
+  list.slice((page - 1) * PER, page * PER).forEach(c => c.style.display = '');
+  const btn = (p, label, extra = '') => `<button type="button" data-page="${p}" ${extra}>${label}</button>`;
+  const html = pages < 2 ? '' :
+    btn(page - 1, '‹', page === 1 ? 'disabled aria-label="Trang trước"' : 'aria-label="Trang trước"') +
+    Array.from({ length: pages }, (_, k) => btn(k + 1, k + 1, k + 1 === page ? 'class="on" aria-current="page"' : '')).join('') +
+    btn(page + 1, '›', page === pages ? 'disabled aria-label="Trang sau"' : 'aria-label="Trang sau"') +
+    `<span class="muted">${list.length} mẫu</span>`;
+  document.querySelectorAll('[data-pager]').forEach(n => n.innerHTML = html);
 }
+document.querySelectorAll('[data-pager]').forEach(n => n.addEventListener('click', e => {
+  const b = e.target.closest('[data-page]');
+  if (!b || b.disabled) return;
+  page = +b.dataset.page; filterPicks();
+  document.getElementById('choose').scrollIntoView({ behavior: 'smooth' });
+}));
 function renderPicked() {
   const on = picks.filter(c => c.querySelector('input').checked);
   document.getElementById('pick-count').textContent = on.length ? `· đã chọn ${on.length}/5` : '· chưa chọn';
