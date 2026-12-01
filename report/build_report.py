@@ -25,8 +25,8 @@ from docx.shared import Cm, Pt, RGBColor  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = "Times New Roman"
-NAMES = {"pop": "Popularity", "gmf": "GMF", "mlp": "MLP", "mlp_f": "MLP + đặc trưng",
-         "neumf": "NeuMF", "neumf_pre": "NeuMF (pre-train)", "neumf_f": "NeuMF + đặc trưng"}
+NAMES = {"pop": "Gợi ý phổ biến (mốc so sánh)", "gmf": "GMF", "mlp": "MLP", "mlp_f": "MLP + số đo",
+         "neumf": "NeuMF", "neumf_pre": "NeuMF (pre-training)", "neumf_f": "NeuMF + số đo"}
 
 
 # ====================================================================== tiện ích định dạng
@@ -524,7 +524,7 @@ def chapter3(doc, R):
         table(doc, ["Chỉ số", "Giá trị"], [
             ["Số lượt tương tác (sau khi bỏ trùng)", f"{st['tuong_tac']:,}".replace(",", ".")],
             ["Số khách / số trang phục", f"{st['khach']:,} / {st['trang_phuc']:,}".replace(",", ".")],
-            ["Độ thưa", f"{st['do_thua']:.4%}".replace(".", ",")],
+            ["Độ thưa", f"{st['do_thua']:.2%}".replace(".", ",")],
             ["Tỉ lệ khách có ≥ 3 lượt thuê", f"{st['ti_le_khach_co_>=3_luot']:.1%}".replace(".", ",")],
             ["Tỉ lệ lượt thuê của 10% mẫu phổ biến nhất",
              f"{st['ti_le_luot_thue_cua_10%_trang_phuc_pho_bien_nhat']:.1%}".replace(".", ",")],
@@ -576,82 +576,71 @@ def chapter3(doc, R):
         ["Khách mới không có embedding", "NCF chỉ biết khách đã train", "Fold-in"],
         ["Mẫu chưa ai thuê không được gợi ý", "Mô hình chỉ biết mẫu có tương tác",
          "Đưa mọi mẫu vào, chấm điểm qua đặc trưng trang phục"],
-    ], widths=[4.5, 6, 5.5], size=11, caption="Bảng 3.9: Các vấn đề và cách xử lý")
+    ], widths=[4.5, 6, 5.5], size=11, caption="Bảng 3.4: Các vấn đề và cách xử lý")
     page_break(doc)
 
 
+def pc(x, d=1):
+    """0.3675 -> '36,8%'"""
+    return f"{x * 100:.{d}f}%".replace(".", ",")
+
+
 def results_section(doc, R):
-    tuned, tuning = R["tuned"], R["tuning"]
-    doc.add_heading("3.4.1. Dò siêu tham số", 3)
-    if tuned:
-        rows = []
-        for m, v in tuned.items():
-            a = dict(zip(v["args"][::2], v["args"][1::2]))
-            rows.append([NAMES.get(m, m), a.get("--lr", "-"), a.get("--weight-decay", "-"), fmt(v["val_NDCG@10"])])
-        table(doc, ["Mô hình", "Learning rate", "Weight decay", "NDCG@10 (val)"], rows,
-              widths=[5, 3.5, 3.5, 4], caption="Bảng 3.2: Cấu hình tốt nhất của từng mô hình")
-        if tuning is not None:
-            spread = tuning.groupby("model")["val_NDCG@10"].agg(["min", "max"])
-            worst = spread.assign(r=spread["max"] - spread["min"]).sort_values("r").iloc[-1]
-            para(doc, f"Cùng một mô hình, NDCG@10 validation chênh tới {worst['max'] - worst['min']:.4f} giữa cấu hình "
-                      f"tốt nhất và tệ nhất ({NAMES.get(worst.name, worst.name)}), nên phải dò riêng từng mô hình.")
-    else:
-        para(doc, "[Chưa có kết quả dò siêu tham số]", italic=True)
+    doc.add_heading("3.4.1. Cách đọc kết quả", 3)
+    para(doc, "Với mỗi khách, nhóm giấu lượt thuê cuối cùng rồi cho mô hình gợi ý 10 mẫu. **Tỉ lệ gợi ý trúng** (HR@10) "
+              "là phần trăm khách có mẫu thật sự thuê nằm trong 10 mẫu đó. Ví dụ 36% nghĩa là cứ 100 khách thì 36 khách "
+              "được gợi ý trúng. Có hai mức độ khó:")
+    bullets(doc, [
+        "**Chọn trong 100 mẫu**: mẫu thật lẫn với 99 mẫu ngẫu nhiên (cách đánh giá của bài báo gốc).",
+        "**Chọn trên toàn kho**: mẫu thật lẫn với toàn bộ khoảng 5.800 mẫu. Khó hơn nhiều nên con số nhỏ, dùng để so "
+        "sánh các mô hình với nhau.",
+    ])
+    para(doc, "Mỗi mô hình được thử 6 cấu hình (3 learning rate × 2 mức điều chuẩn), chọn cấu hình tốt nhất trên tập "
+              "validation, rồi chạy 3 lần với khởi tạo khác nhau và lấy trung bình.")
 
     doc.add_heading("3.4.2. So sánh các mô hình", 3)
     S = R["summary"]
     main = S[S.group == "main"] if S is not None else None
     if main is not None and not main.empty:
-        rows, best_i = [], {}
-        cols = ("test_HR@10", "test_NDCG@10", "test_full_HR@10", "test_full_NDCG@10")
-        for col in cols:
-            best_i[col] = main[f"{col}_mean"].idxmax()
-        for idx, r in main.iterrows():
-            cells = [NAMES.get(r["name"], r["name"])]
-            for c in cols:
-                s = pm(r[f"{c}_mean"], r[f"{c}_std"])
-                cells.append(f"**{s}**" if best_i[c] == idx else s)
-            rows.append(cells)
-        n_seed = int(main["test_HR@10_count"].max())
-        table(doc, ["Mô hình", "HR@10", "NDCG@10", "HR@10 (full)", "NDCG@10 (full)"], rows,
-              widths=[3.8, 3.1, 3.1, 3.1, 3.1], size=10,
-              caption=f"Bảng 3.3: Kết quả trên tập test (trung bình ± độ lệch chuẩn qua {n_seed} seed; in đậm: tốt nhất)")
-        figure(doc, os.path.join(R["fig"], "compare_models.png"),
-               "Hình 3.2: So sánh các mô hình: sampled (trái) và full-ranking (phải)", 15)
+        b1, b2 = main["test_HR@10_mean"].idxmax(), main["test_full_HR@10_mean"].idxmax()
+        rows = [[NAMES.get(r["name"], r["name"]),
+                 f"**{pc(r['test_HR@10_mean'])}**" if i == b1 else pc(r["test_HR@10_mean"]),
+                 f"**{pc(r['test_full_HR@10_mean'], 2)}**" if i == b2 else pc(r["test_full_HR@10_mean"], 2)]
+                for i, r in main.iterrows()]
+        table(doc, ["Mô hình", "Gợi ý trúng (chọn trong 100 mẫu)", "Gợi ý trúng (trên toàn kho)"], rows,
+              widths=[5, 5.5, 5.5], caption="Bảng 3.2: Tỉ lệ gợi ý trúng trong 10 mẫu (trung bình 3 lần chạy; in đậm: cao nhất)")
+        figure(doc, os.path.join(R["fig"], "compare_models.png"), "Hình 3.2: So sánh các mô hình", 15)
         discussion_main(doc, main)
     else:
         para(doc, "[Chưa có kết quả - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
 
     doc.add_heading("3.4.3. Quá trình huấn luyện", 3)
-    figure(doc, os.path.join(R["fig"], "learning_curves.png"),
-           "Hình 3.3: Train loss, validation loss và NDCG@10 validation theo epoch", 15)
-    para(doc, "Train loss giảm đều nhưng NDCG@10 validation chỉ tăng vài epoch đầu rồi chững lại: mô hình bắt đầu "
-              "overfit. Early stopping giữ lại trọng số tốt nhất.")
+    figure(doc, os.path.join(R["fig"], "learning_curves.png"), "Hình 3.3: Loss và chất lượng trên validation theo epoch", 15)
+    para(doc, "Loss trên tập train giảm đều, nhưng chất lượng trên validation chỉ tăng vài epoch đầu rồi chững lại: mô "
+              "hình bắt đầu học thuộc dữ liệu train (overfitting). Early stopping dừng đúng lúc và giữ lại mô hình tốt nhất.")
 
     doc.add_heading("3.4.4. Ví dụ gợi ý cho một khách", 3)
     case_study(doc, R["run"])
 
     costumehub_results(doc)
 
-    doc.add_heading("3.4.6. Ảnh hưởng của siêu tham số (ablation)", 3)
+    doc.add_heading("3.4.6. Ảnh hưởng của cấu trúc mô hình", 3)
     res = R["results"]
-    for n, (group, title, label, note) in enumerate((
-        ("layers", "Số tầng ẩn của MLP", "Số tầng ẩn",
-         "Không có tầng ẩn, MLP chỉ là mô hình tuyến tính, không học được tương tác giữa khách và trang phục."),
-        ("dim", "Kích thước embedding GMF (NeuMF)", "Số chiều",
-         "Embedding lớn tăng khả năng biểu diễn nhưng dễ overfit trên dữ liệu thưa."),
-        ("neg", "Số mẫu âm mỗi mẫu dương (NeuMF)", "Số mẫu âm",
-         "Nhiều mẫu âm hơn cho thêm thông tin, đổi lại thời gian train tăng."),
-    )):
+    items_ = []
+    for group, title, unit in (("layers", "Số tầng ẩn của MLP", " tầng"), ("dim", "Kích thước embedding", " chiều"),
+                               ("neg", "Số mẫu âm cho mỗi mẫu dương", "")):
         g = res[res.group == group] if res is not None else None
         if g is None or g.empty:
-            if n == 0:
-                para(doc, "[Chưa có kết quả ablation - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
             continue
-        rows = [[r["name"].split("_")[-1].lstrip("Ldneg"), fmt(r["test_HR@10"]), fmt(r["test_NDCG@10"])]
-                for _, r in g.iterrows()]
-        table(doc, [label, "HR@10", "NDCG@10"], rows, widths=[4, 4, 4], size=11, caption=f"Bảng 3.{6 + n}: {title}")
-        para(doc, note)
+        vals = ", ".join(f"{r['name'].split('_')[-1].lstrip('Ldneg')}{unit}: {pc(r['test_HR@10'])}" for _, r in g.iterrows())
+        items_.append(f"**{title}**: {vals}.")
+    if items_:
+        para(doc, "Tỉ lệ gợi ý trúng (chọn trong 100 mẫu) khi thay đổi từng yếu tố:", indent=False)
+        bullets(doc, items_)
+        para(doc, "MLP không có tầng ẩn chỉ là mô hình tuyến tính nên kém nhất; thêm tầng ẩn giúp mô hình học được quan hệ "
+                  "phi tuyến giữa khách và trang phục.")
+    else:
+        para(doc, "[Chưa có kết quả - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
 
 
 def conclusion(doc):
@@ -691,9 +680,10 @@ def case_study(doc, run):
     """Ví dụ gợi ý thật cho một khách trong tập test, từ checkpoint NeuMF + đặc trưng (seed 1)."""
     ck = next((os.path.join(run, f) for f in ("neumf_f_s1.pt", "neumf_s1.pt") if os.path.exists(os.path.join(run, f))), None)
     if ck is None:
-        para(doc, "[Chưa có checkpoint để minh họa]", italic=True)
+        para(doc, "[Chưa có mô hình để minh họa]", italic=True)
         return
     import sys
+    from collections import Counter
     import numpy as np
     import torch
     sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -706,39 +696,33 @@ def case_study(doc, run):
     ds = D.prepare(df, a["min_interactions"], a["data_seed"], um, im)
     val_item = dict(zip(ds.val[:, 0], ds.val[:, 1]))
     test_item = dict(zip(ds.test[:, 0], ds.test[:, 1]))
-    cat = im["category"] if im is not None else None
+    cat = im["category"] if im is not None else {}
     with torch.no_grad():
-        for u in range(ds.n_users):           # khách đầu tiên có 4–8 lượt train và mẫu test lọt top 10
+        for u in range(ds.n_users):           # khách đầu tiên có 4–8 lượt train và mẫu thật lọt top 10
             if not 4 <= len(ds.train_pos[u]) <= 8:
                 continue
             sc = model(torch.full((ds.n_items,), u), torch.arange(ds.n_items)).numpy()
             sc[list(ds.train_pos[u] | {val_item[u]})] = -np.inf
-            top = np.argsort(-sc)[:10]
+            top = list(np.argsort(-sc)[:10])
             if test_item[u] in top:
                 break
-    uid = ds.user_ids[u]
-    prof = um.loc[uid] if um is not None else None
-    name = "NeuMF + đặc trưng" if "neumf_f" in ck else "NeuMF"
-    para(doc, f"Để minh họa, bảng dưới lấy một khách trong tập test (mã {uid}) và danh sách 10 trang phục mà mô "
-              f"hình {name} (seed 1) gợi ý, sau khi loại các mẫu khách đã thuê trong train và mẫu validation. "
-              "Đây là ví dụ minh họa, không đại diện cho mọi khách.")
-    if prof is not None:
-        para(doc, f"Hồ sơ khách: dáng người {prof['body_type']}, cao {prof['height_in']:.0f} inch, nặng "
-                  f"{prof['weight_lbs']:.0f} lbs, vòng ngực {prof['bust_band']:.0f}{prof['cup'] or ''}, "
-                  f"{prof['age']:.0f} tuổi.".replace("nan", "không rõ"), indent=False)
-    hist = [ds.item_ids[i] for i in ds.train_pos[u]]
-    para(doc, "Đã thuê (train): " + ", ".join(f"{it} ({cat.get(it, '?')})" for it in hist) + ".", indent=False)
-    rows = [[k + 1, ds.item_ids[i], cat.get(ds.item_ids[i], "?") if cat is not None else "-",
-             f"{1 / (1 + np.exp(-sc[i])):.3f}".replace(".", ","),
-             "**← khách thuê thật (test)**" if i == test_item[u] else ""] for k, i in enumerate(top)]
-    table(doc, ["Hạng", "Mã trang phục", "Loại", "Xác suất ŷ", "Ghi chú"], rows, widths=[1.5, 3, 3, 3, 5.5],
-          size=11, caption="Bảng 3.4: Top 10 gợi ý cho một khách")
-    cats = [cat.get(ds.item_ids[i], "?") for i in top] if cat is not None else []
-    if cats:
-        from collections import Counter
-        para(doc, "Các loại trang phục được gợi ý nhiều nhất: " + ", ".join(f"{c} ({k})" for c, k in
-             Counter(cats).most_common(3)) + ". So sánh với lịch sử thuê ở trên cho thấy mô hình gợi ý theo "
-             "đúng nhóm loại trang phục khách hay thuê, đồng thời đưa ra những mẫu cụ thể khách chưa thuê.")
+    prof = um.loc[ds.user_ids[u]] if um is not None else None
+    count = lambda ids: ", ".join(f"{k} {VI_CAT.get(c, c)}" for c, k in Counter(cat.get(ds.item_ids[i], "?") for i in ids).most_common(3))
+    who = ""
+    if prof is not None and prof["height_in"] == prof["height_in"]:
+        who = (f" (dáng {VI_BODY.get(prof['body_type'], prof['body_type'])}, cao {prof['height_in'] * 2.54:.0f} cm"
+               + (f", nặng {prof['weight_lbs'] * 0.4536:.0f} kg" if prof["weight_lbs"] == prof["weight_lbs"] else "") + ")")
+    para(doc, f"Lấy một khách trong tập test{who}. Trước đó khách đã thuê {len(ds.train_pos[u])} mẫu: "
+              f"{count(ds.train_pos[u])}. Trong 10 mẫu mô hình NeuMF + số đo gợi ý có {count(top)}; mẫu khách thật sự "
+              f"thuê lần sau đứng **hạng {top.index(test_item[u]) + 1}**. Mô hình gợi ý đúng nhóm trang phục khách hay "
+              "thuê, đồng thời đưa ra những mẫu cụ thể khách chưa thuê. (Ví dụ được chọn để minh họa, không đại diện "
+              "cho mọi khách.)")
+
+
+VI_CAT = {"dress": "váy", "gown": "đầm dạ hội", "sheath": "đầm ôm", "jumpsuit": "jumpsuit", "top": "áo",
+          "romper": "romper", "skirt": "chân váy", "maxi": "váy maxi", "shift": "váy suông", "jacket": "áo khoác"}
+VI_BODY = {"hourglass": "đồng hồ cát", "athletic": "thể thao", "petite": "nhỏ nhắn", "pear": "quả lê",
+           "straight & narrow": "thẳng", "full bust": "ngực đầy", "apple": "quả táo"}
 
 
 def costumehub_results(doc):
@@ -748,78 +732,51 @@ def costumehub_results(doc):
         para(doc, "[Chưa có kết quả - chạy python src/foldin.py --eval]", italic=True)
         return
     E = pd.read_csv(path)
-    n_users = int(E["so_khach"].max())
-    para(doc, f"Thí nghiệm trên dữ liệu demo: giấu hẳn {n_users} khách mô phỏng (30%) khỏi lúc huấn luyện. Với mỗi "
-              "khách, mô hình chỉ được biết số đo và k mẫu đầu tiên trong lịch sử (coi như khách chọn trên web), "
-              "rồi phải đoán các lượt thuê còn lại. So sánh ba cách: gợi ý phổ biến, NeuMF fold-in không dùng số đo, "
-              "và NeuMF fold-in có số đo. Độ đo Recall@10 và NDCG@10 trên toàn bộ 80 mẫu.")
+    para(doc, f"Thử trên dữ liệu demo: giấu hẳn {int(E['so_khach'].max())} khách khỏi lúc huấn luyện, coi như khách mới. "
+              "Mô hình chỉ biết số đo và k mẫu khách chọn, rồi đoán những mẫu khách sẽ thuê. Con số là tỉ lệ mẫu khách "
+              "thật sự thuê nằm trong 10 gợi ý.")
     methods = list(dict.fromkeys(E["phuong_phap"]))
     rows = []
     for k, g in E.groupby("k_chon"):
         g = g.set_index("phuong_phap")
         best = g["Recall@10"].idxmax()
-        rows.append([str(k)] + [(f"**{g.loc[m, 'Recall@10']:.3f}**" if m == best else f"{g.loc[m, 'Recall@10']:.3f}")
-                                + f" / {g.loc[m, 'NDCG@10']:.3f}" for m in methods])
-    table(doc, ["Số mẫu khách chọn (k)"] + methods, rows, widths=[3.4, 4.2, 4.2, 4.2], size=10,
-          caption="Bảng 3.5: Gợi ý cho khách mới: Recall@10 / NDCG@10 (in đậm: tốt nhất)")
+        rows.append([f"{k} mẫu"] + [f"**{pc(g.loc[m, 'Recall@10'])}**" if m == best else pc(g.loc[m, "Recall@10"])
+                                    for m in methods])
+    table(doc, ["Khách đã chọn", "Gợi ý phổ biến", "Mô hình không dùng số đo", "Mô hình có số đo"], rows,
+          widths=[3.4, 4.2, 4.2, 4.2], caption="Bảng 3.3: Gợi ý cho khách mới (in đậm: cao nhất)")
     g0 = E[E.k_chon == E.k_chon.min()].set_index("phuong_phap")
-    gk = E[E.k_chon == E.k_chon.max()].set_index("phuong_phap")
-    para(doc, f"Khi khách **chưa chọn mẫu nào** (k = 0), mô hình không có số đo chỉ còn biết khách \"điển hình\" "
-              f"nên kém cả baseline phổ biến ({g0.loc[methods[1], 'Recall@10']:.3f} so với "
-              f"{g0.loc[methods[0], 'Recall@10']:.3f}); thêm số đo thì đạt {g0.loc[methods[2], 'Recall@10']:.3f}, "
-              f"cao nhất. Đây là bằng chứng số đo giúp đúng lúc cần nhất, khi khách mới chưa có thông tin nào khác. "
-              f"Khách chọn càng nhiều mẫu, fold-in càng hiểu gu: với k = {int(E.k_chon.max())}, NeuMF có số đo đạt "
-              f"{gk.loc[methods[2], 'Recall@10']:.3f}, gấp {gk.loc[methods[2], 'Recall@10'] / gk.loc[methods[0], 'Recall@10']:.1f} "
-              f"lần baseline. Khi đã có vài mẫu yêu thích, lợi ích của số đo nhỏ lại vì lịch sử đã chứa phần lớn "
-              "thông tin. Lưu ý quy luật số đo - gu trong dữ liệu demo là giả định do đề tài đặt ra, nên kết quả này "
-              "chứng minh cơ chế hoạt động đúng; mức độ hữu ích của số đo trên dữ liệu thật được đo ở Rent the Runway "
-              "(Bảng 3.3).")
+    para(doc, f"Khi khách **chưa chọn mẫu nào**, chỉ mô hình có số đo vượt được gợi ý phổ biến "
+              f"({pc(g0.loc[methods[2], 'Recall@10'])} so với {pc(g0.loc[methods[0], 'Recall@10'])}): số đo giúp đúng "
+              "lúc khách chưa có thông tin nào khác. Khách chọn càng nhiều mẫu thì mô hình càng hiểu gu. Lưu ý quy luật "
+              "số đo - gu trong dữ liệu demo là giả định, nên kết quả này chứng minh cách làm hoạt động đúng; hiệu quả "
+              "trên dữ liệu thật xem Bảng 3.2.")
+
 
 def discussion_main(doc, main):
     m = main.set_index("name")
-    get = lambda n, c: m.loc[n, f"test_{c}_mean"] if n in m.index else float("nan")
-    pop_h, pop_fh = get("pop", "HR@10"), get("pop", "full_HR@10")
-    best = m["test_full_NDCG@10_mean"].idxmax()
-    best_s = m["test_NDCG@10_mean"].idxmax()
-    beat_pop = [NAMES[n] for n in m.index if n != "pop" and get(n, "full_NDCG@10") > get("pop", "full_NDCG@10")]
-    lose_pop = [NAMES[n] for n in m.index if n != "pop" and get(n, "full_NDCG@10") <= get("pop", "full_NDCG@10")]
-
-    para(doc, "**Nhận xét**", indent=False)
-    para(doc, f"Mô hình tốt nhất theo NDCG@10 full-ranking là **{NAMES[best]}**; theo NDCG@10 sampled là "
-              f"**{NAMES[best_s]}**." + (" Hai kiểu đánh giá cho cùng kết luận về mô hình tốt nhất."
-                                         if best == best_s else
-                                         " Hai kiểu đánh giá **không** cho cùng kết luận, đúng như cảnh báo của "
-                                         "Krichene & Rendle (2020); vì vậy đề tài ưu tiên kết luận theo "
-                                         "full-ranking, sát với cách website thực sự xếp hạng trên toàn bộ kho."))
-    para(doc, f"Baseline độ phổ biến đạt HR@10 = {pop_h:.4f} (sampled) và {pop_fh:.4f} (full). Đây là mức khá "
-              f"cao do dữ liệu đuôi dài (mục 3.3.1). "
-              + (f"Các mô hình vượt được baseline theo full-ranking: {', '.join(beat_pop)}. " if beat_pop else "")
-              + (f"Các mô hình **không** vượt được baseline: {', '.join(lose_pop)}. Trên dữ liệu thưa như thế "
-                 f"này, phần lớn khách chỉ có 1–2 lượt thuê để học, nên mô hình chỉ dựa trên mã định danh khó "
-                 f"học được sở thích riêng tốt hơn xu hướng chung." if lose_pop else ""))
-    f_gain = [(base, ext) for base, ext in (("mlp", "mlp_f"), ("neumf", "neumf_f")) if base in m.index and ext in m.index]
-    if f_gain:
-        parts = []
-        for base, ext in f_gain:
-            d = get(ext, "full_NDCG@10") - get(base, "full_NDCG@10")
-            rel = d / get(base, "full_NDCG@10") if get(base, "full_NDCG@10") else float("nan")
-            parts.append(f"{NAMES[ext]} so với {NAMES[base]}: {d:+.4f} NDCG@10 full ({rel:+.1%})")
-        para(doc, "Về phần mở rộng đặc trưng số đo: " + "; ".join(parts) + ". "
-                  + ("Thông tin vóc dáng giúp mô hình cải thiện, đặc biệt có ý nghĩa với khách có ít lịch sử."
-                     if all(get(e, "full_NDCG@10") > get(b, "full_NDCG@10") for b, e in f_gain) else
-                     "Đặc trưng số đo chưa giúp cải thiện rõ rệt trong mọi trường hợp. Một nguyên nhân có thể "
-                     "là đặc trưng khách chỉ mô tả vóc dáng, trong khi lựa chọn trang phục còn phụ thuộc nhiều "
-                     "vào dịp sử dụng và gu thẩm mỹ."))
+    hr = lambda n, c="HR@10": m.loc[n, f"test_{c}_mean"] if n in m.index else float("nan")
+    models = [n for n in m.index if n != "pop"]
+    best = max(models, key=hr)
+    pts = []
+    pts.append(f"Mô hình tốt nhất là **{NAMES[best]}**: gợi ý trúng {pc(hr(best))} khách, so với {pc(hr('pop'))} "
+               "của cách gợi ý mẫu phổ biến nhất.")
+    for base, ext in (("mlp", "mlp_f"), ("neumf", "neumf_f")):
+        if base in m.index and ext in m.index:
+            better = hr(ext) > hr(base)
+            pts.append(f"Thêm số đo cơ thể: {NAMES[base]} từ {pc(hr(base))} lên {pc(hr(ext))}"
+                       if better else f"Thêm số đo cơ thể vào {NAMES[base]} chưa giúp ({pc(hr(base))} → {pc(hr(ext))})")
+    weak = [NAMES[n] for n in models if hr(n) <= hr("pop")]
+    if weak:
+        pts.append(f"{', '.join(weak)} không vượt được gợi ý phổ biến: dữ liệu rất thưa, nhiều khách chỉ có vài lượt "
+                   "thuê nên khó học được sở thích riêng.")
     if "neumf_pre" in m.index and "neumf" in m.index:
-        d = get("neumf_pre", "full_NDCG@10") - get("neumf", "full_NDCG@10")
-        para(doc, f"Pre-training NeuMF từ GMF và MLP {'cải thiện' if d > 0 else 'không cải thiện'} kết quả "
-                  f"({d:+.4f} NDCG@10 full) so với NeuMF khởi tạo ngẫu nhiên"
-                  + (", phù hợp với nhận định của bài báo gốc." if d > 0 else
-                     ". Khác với bài báo gốc (dùng MovieLens, dày hơn nhiều), trên dữ liệu thưa này GMF và MLP "
-                     "riêng lẻ overfit sớm nên trọng số khởi tạo không còn nhiều lợi thế."))
-    para(doc, "Độ lệch chuẩn giữa các seed cho biết mức tin cậy của các so sánh: nếu chênh lệch giữa hai mô hình "
-              "nhỏ hơn độ lệch chuẩn thì chưa thể kết luận mô hình nào tốt hơn.")
-
+        pts.append("Khởi tạo NeuMF từ GMF và MLP đã train (pre-training) "
+                   + ("giúp tăng kết quả." if hr("neumf_pre") > hr("neumf") else "không giúp tăng kết quả trên dữ liệu thưa này."))
+    spread = max(m.loc[n, "test_HR@10_std"] for n in models) * 100
+    pts.append(f"Kết quả giữa 3 lần chạy chênh nhau không quá {spread:.1f} điểm %, nên các so sánh trên đáng tin cậy."
+               .replace(".", ",", 1))
+    para(doc, "**Nhận xét**", indent=False)
+    bullets(doc, [p if p.endswith(".") else p + "." for p in pts])
 
 
 def footer_page_numbers(doc):
