@@ -310,13 +310,13 @@ def center(doc, text, size=13, bold=False, italic=False, after=0):
 def cover(doc):
     center(doc, "TRƯỜNG ĐẠI HỌC ……………………………", 14, bold=True)
     center(doc, "KHOA CÔNG NGHỆ THÔNG TIN", 14, bold=True)
-    for _ in range(4):
+    for _ in range(3):
         doc.add_paragraph()
     center(doc, "BÁO CÁO CHUYÊN ĐỀ HỌC PHẦN", 18, bold=True, after=4)
     center(doc, "HỌC MÁY NÂNG CAO", 18, bold=True)
     doc.add_paragraph()
     center(doc, "ĐỀ TÀI: " + TITLE.upper(), 16, bold=True)
-    for _ in range(4):
+    for _ in range(2):
         doc.add_paragraph()
     t = doc.add_table(rows=0, cols=2)
     for label, value in (("Sinh viên thực hiện", "……………………………"), ("", "……………………………"), ("", "……………………………"),
@@ -327,7 +327,7 @@ def cover(doc):
         c[0].width, c[1].width = Cm(6), Cm(9)
         set_font(c[0].paragraphs[0].add_run(label), 13, bold=True)
         set_font(c[1].paragraphs[0].add_run(": " + value), 13)
-    for _ in range(5):
+    for _ in range(2):
         doc.add_paragraph()
     center(doc, "Hà Nội, tháng …… năm 2026", 13, italic=True)
     page_break(doc)
