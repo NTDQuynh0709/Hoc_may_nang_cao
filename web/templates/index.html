@@ -46,8 +46,8 @@
 
     <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
     <section id="choose">
-      <div class="choose-top"><p class="muted" style="margin:0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
-        Danh sách lọc theo dịp bạn chọn bên trái.</p><nav class="pager" data-pager aria-label="Trang"></nav></div>
+      <p class="muted" style="margin:12px 0 0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
+        Danh sách lọc theo dịp bạn chọn bên trái.</p>
       <div class="grid">
         {% for p in products %}
         <label class="card pick" data-occ="{{ p.occ|join('|') }}">
