@@ -7,7 +7,7 @@ Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ w
 | Phần | Dữ liệu | Mục đích |
 |---|---|---|
 | **Thực nghiệm chính** | Rent the Runway: 192.544 lượt thuê thật | So sánh GMF / MLP / NeuMF / bản có số đo với baseline, đánh giá đúng quy trình |
-| **Demo** | 80 sản phẩm CostumeHub + 300 khách mô phỏng | Web: khách chọn vài mẫu thích → mô hình gợi ý trang phục + phụ kiện phối cùng |
+| **Demo** | 80 sản phẩm CostumeHub + 300 khách mô phỏng có số đo | Web: khách nhập số đo, chọn dịp và vài mẫu thích → mô hình gợi ý trang phục + phụ kiện phối cùng |
 
 ---
 
@@ -24,6 +24,7 @@ Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ w
 | 6 | **Pre-training NeuMF** | Khởi tạo từ GMF và MLP đã train | `model.py` |
 | 7 | **NeuMF + đặc trưng** (mở rộng) | Nhánh MLP nhận thêm số đo khách (dáng người, chiều cao, cân nặng, vòng ngực, tuổi) và loại trang phục | `model.py` |
 | 8 | **Fold-in cho khách mới** | Giữ nguyên mô hình, chỉ học vector của khách mới từ vài mẫu họ chọn bằng BCE + lan truyền ngược | `foldin.py` |
+| 8b | **Số đo → dáng người** | Chiều cao, cân nặng, 3 vòng → vóc dáng, thể trạng (BMI), dáng 3 vòng (quả lê, đồng hồ cát…); số đo chuẩn hóa z-score, nhãn dùng embedding, đưa vào nhánh MLP | `data.py: body_profile` |
 | 9 | **Gợi ý phối đồ** | Coi như khách đã chọn món chính, fold-in lại, xếp hạng riêng nhóm phụ kiện | `foldin.py` |
 | 10 | **Baseline phổ biến** | Mốc so sánh | `train.py` |
 
@@ -46,7 +47,7 @@ Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ w
 | 20 | Sampled và full-ranking | 99 mẫu âm (như bài báo gốc) và toàn bộ mẫu |
 | 21 | 3 seed | Trung bình ± độ lệch chuẩn |
 | 22 | Ablation | Số tầng ẩn, kích thước embedding, số mẫu âm |
-| 23 | Đánh giá fold-in | Giấu 20% khách khỏi lúc train, cho biết k mẫu đầu, đoán phần còn lại |
+| 23 | Đánh giá fold-in | Giấu 30% khách khỏi lúc train, cho biết số đo + k mẫu đầu, đoán phần còn lại; so sánh có / không số đo |
 
 ### Liên hệ môn học
 | Bài | Kiến thức | Trong dự án |
@@ -71,7 +72,7 @@ src/run_experiments.py    dò tham số → 3 seed → ablation
 src/plots.py, data_stats.py   biểu đồ, thống kê dữ liệu
 src/foldin.py             gợi ý cho khách mới + phối đồ, đánh giá fold-in
 src/export_costumehub.py  đọc sản phẩm + ảnh từ CostumeHub (chỉ đọc)
-src/simulate_customers.py khách mô phỏng có gu
+src/simulate_customers.py khách mô phỏng có gu và số đo
 web/app.py                web demo (Flask)
 tests/smoke_test.py       kiểm tra toàn bộ quy trình
 report/build_report.py    sinh báo cáo Word
@@ -104,11 +105,16 @@ Kết quả trong `runs/rtr/` (`summary.csv`, `figures/`). Chạy toàn bộ m�
 ### 4.2 Web demo
 ```
 python src/export_costumehub.py      # đọc 80 sản phẩm + ảnh từ CostumeHub (cần web CostumeHub đang chạy bằng Docker)
-python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu
+python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu, có chiều cao, cân nặng, 3 vòng
 python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
-python web/app.py                    # mở http://127.0.0.1:5000
+python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
 ```
-Trên web: chọn 3–5 mẫu thích → **Gợi ý trang phục** → 8 mẫu gợi ý (điểm phù hợp, lý do), phụ kiện phối cùng cho 4 mẫu đầu, và cột so sánh với gợi ý phổ biến.
+Trên web, 3 bước:
+1. **Số đo**: chiều cao, cân nặng, 3 vòng (không bắt buộc). Trang hiện ngay dáng người suy ra.
+2. **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
+3. **Mẫu thích**: chọn tối đa 5 trong 8 mẫu theo dịp (không bắt buộc).
+
+Kết quả: 8 mẫu kèm % phù hợp và lý do, phụ kiện phối cùng cho 4 mẫu đầu, phần so sánh với gợi ý phổ biến. Đổi số đo thì gợi ý đổi theo, kể cả khi chưa chọn mẫu nào.
 
 Đánh giá fold-in: `python src/foldin.py --eval`
 
@@ -123,15 +129,16 @@ python report/build_report.py        # -> report/BaoCao_HocMayNangCao_NCF.docx
 
 **Rent the Runway**: xem `runs/rtr/summary.csv` và báo cáo. Dữ liệu rất thưa (99,97%), đuôi dài (10% mẫu phổ biến nhất chiếm 54% lượt thuê), nên baseline phổ biến mạnh và việc dò tham số riêng cho từng mô hình là bắt buộc.
 
-**Fold-in cho khách mới** (dữ liệu mô phỏng, 47 khách bị giấu khỏi lúc train):
+**Gợi ý cho khách mới** (dữ liệu demo, 71 khách bị giấu khỏi lúc train, Recall@10 trên 80 mẫu):
 
-| Số mẫu khách chọn | Recall@10 NeuMF | Recall@10 phổ biến |
-|---|---|---|
-| 1 | 0,340 | 0,327 |
-| 3 | 0,392 | 0,312 |
-| 5 | **0,451** | 0,270 |
+| Khách chọn k mẫu | Phổ biến | NeuMF fold-in (không số đo) | NeuMF fold-in + số đo |
+|---|---|---|---|
+| 0 | 0,291 | 0,253 | **0,308** |
+| 1 | 0,304 | 0,355 | **0,388** |
+| 3 | 0,293 | 0,416 | **0,417** |
+| 5 | 0,326 | 0,451 | **0,466** |
 
-Khách chọn càng nhiều mẫu, mô hình càng vượt baseline. Với 1 mẫu thì chưa đủ thông tin.
+Khi khách chưa chọn mẫu nào, chỉ bản có số đo vượt được baseline: số đo giúp đúng lúc khách mới chưa có thông tin nào khác. Khách chọn càng nhiều mẫu thì fold-in càng hiểu gu.
 
 > Dữ liệu khách mô phỏng có quy luật biết trước, dùng để kiểm chứng mô hình và chạy demo. Kết luận về chất lượng mô hình lấy từ Rent the Runway.
 
@@ -145,6 +152,7 @@ Khách chọn càng nhiều mẫu, mô hình càng vượt baseline. Với 1 m�
 | Kết quả dao động | 1 seed | 3 seed |
 | Đánh giá sampled có thể lệch | 99 mẫu âm ngẫu nhiên dễ xếp hạng | Thêm full-ranking |
 | Khách mới không có embedding | NCF chỉ biết khách có trong dữ liệu train | Fold-in |
+| Fold-in báo lỗi không có gradient | Bọc cả bước tối ưu trong `torch.no_grad()` | Chỉ tắt gradient khi chấm điểm |
 | Mẫu chưa ai thuê không được gợi ý | Mô hình chỉ biết mẫu đã có tương tác | Đưa mọi mẫu vào, chấm điểm qua đặc trưng |
 
 ## 7. Tài liệu tham khảo

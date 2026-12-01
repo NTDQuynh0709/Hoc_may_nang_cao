@@ -72,11 +72,56 @@ def load_rtr(path):
     return df[["user", "item", "ts"]], users, items
 
 
+def _num_or_nan(v):
+    try:
+        v = float(v)
+        return v if v > 0 else np.nan
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def body_shape(bust, waist, hip):
+    """Dáng người theo số đo 3 vòng (quy tắc tỉ lệ phổ biến trong thời trang):
+    hông lớn hơn ngực > 5 cm -> quả lê; ngực lớn hơn hông > 5 cm -> tam giác ngược;
+    eo <= 75% trung bình ngực-hông -> đồng hồ cát; eo >= 85% -> quả táo; còn lại -> chữ nhật."""
+    if np.isnan(bust) or np.isnan(waist) or np.isnan(hip):
+        return np.nan
+    if hip - bust > 5:
+        return "quả lê"
+    if bust - hip > 5:
+        return "tam giác ngược"
+    ratio = waist / ((bust + hip) / 2)
+    return "đồng hồ cát" if ratio <= 0.75 else "quả táo" if ratio >= 0.85 else "chữ nhật"
+
+
+def body_profile(height_cm, weight_kg, bust=None, waist=None, hip=None):
+    """Suy ra dáng người từ số đo (thiếu số nào thì để trống, mô hình coi là "không rõ").
+    Vóc dáng theo chiều cao (nữ Việt Nam): nhỏ nhắn < 155 cm <= trung bình < 165 cm <= cao.
+    Thể trạng theo BMI (chuẩn châu Á): mảnh mai < 18,5 <= cân đối < 23 <= đầy đặn.
+    Dáng theo 3 vòng: xem body_shape."""
+    h, w = _num_or_nan(height_cm), _num_or_nan(weight_kg)
+    b, wa, hp = _num_or_nan(bust), _num_or_nan(waist), _num_or_nan(hip)
+    bmi = w / (h / 100) ** 2 if not (np.isnan(h) or np.isnan(w)) else np.nan
+    voc = np.nan if np.isnan(h) else ("nhỏ nhắn" if h < 155 else "trung bình" if h < 165 else "cao")
+    the_trang = np.nan if np.isnan(bmi) else ("mảnh mai" if bmi < 18.5 else "cân đối" if bmi < 23 else "đầy đặn")
+    return {"voc_dang": voc, "the_trang": the_trang, "dang_3_vong": body_shape(b, wa, hp),
+            "height_cm": h, "weight_kg": w, "bmi": bmi, "bust": b, "waist": wa, "hip": hp}
+
+
 def load_costumehub(path):
-    """CSV do src/export_costumehub.py xuất ra: user,item,ts,kind
-    (+ costumehub_items.csv cùng thư mục nếu có: đặc trưng trang phục)."""
+    """CSV do src/export_costumehub.py / simulate_customers.py xuất ra: user,item,ts,kind
+    (+ costumehub_items.csv cùng thư mục: đặc trưng trang phục;
+     + <tên file>_users.csv nếu có: chiều cao, cân nặng, 3 vòng của khách -> dáng người)."""
     df = pd.read_csv(path)
+    df["user"] = df["user"].astype(str)
     df["ts"] = pd.to_datetime(df["ts"], errors="coerce", utc=True).dt.tz_localize(None)
+    users = None
+    users_path = os.path.splitext(os.path.abspath(path))[0] + "_users.csv"
+    if os.path.exists(users_path):
+        raw = pd.read_csv(users_path)
+        users = pd.DataFrame([body_profile(r.get("height_cm"), r.get("weight_kg"), r.get("bust"), r.get("waist"),
+                                           r.get("hip")) for r in raw.to_dict("records")],
+                             index=raw["user"].astype(str))
     items = None
     items_path = os.path.join(os.path.dirname(os.path.abspath(path)), "costumehub_items.csv")
     if os.path.exists(items_path):
@@ -86,7 +131,7 @@ def load_costumehub(path):
             "occasion": raw.get("occasion"),
             "log_price": np.log1p(pd.to_numeric(raw.get("price"), errors="coerce")),
         }, index=raw.index)
-    return df[["user", "item", "ts"]], None, items
+    return df[["user", "item", "ts"]], users, items
 
 
 def load(name, path):
@@ -101,6 +146,7 @@ class Features:
     cards: list            # số giá trị của từng cột phân loại (tính cả 0)
     num: np.ndarray        # (n, số cột số) float32, đã chuẩn hóa
     names: list
+    encoder: Optional[dict] = None   # để mã hóa giá trị của KHÁCH MỚI giống hệt lúc train
 
 
 def encode_features(meta, ids, fit_rows=None):
@@ -114,11 +160,12 @@ def encode_features(meta, ids, fit_rows=None):
         return None
     cats = [c for c in m.columns if not pd.api.types.is_numeric_dtype(m[c])]
     nums = [c for c in m.columns if pd.api.types.is_numeric_dtype(m[c])]
-    cat_cols, cards = [], []
+    cat_cols, cards, enc = [], [], {"cats": {}, "nums": {}, "cat_order": cats, "num_order": nums}
     for c in cats:
         codes, uniq = pd.factorize(m[c])          # NaN -> -1
         cat_cols.append(codes + 1)                # 0 = không rõ
         cards.append(len(uniq) + 1)
+        enc["cats"][c] = [str(v) for v in uniq]
     rows = slice(None) if fit_rows is None else fit_rows
     num_cols = []
     for c in nums:
@@ -128,13 +175,30 @@ def encode_features(meta, ids, fit_rows=None):
             fit = v
         mu, sd = np.nanmean(fit), np.nanstd(fit) or 1.0
         num_cols.append(np.nan_to_num((v - mu) / sd, nan=0.0))  # thiếu -> trung bình
+        enc["nums"][c] = [float(mu), float(sd)]
     n = len(ids)
     return Features(
         cat=np.stack(cat_cols, 1).astype(np.int64) if cat_cols else np.zeros((n, 0), np.int64),
         cards=cards,
         num=np.stack(num_cols, 1).astype(np.float32) if num_cols else np.zeros((n, 0), np.float32),
         names=cats + nums,
+        encoder=enc,
     )
+
+
+def encode_raw(encoder, values):
+    """Mã hóa đặc trưng của một khách mới (dict tên cột -> giá trị) theo đúng bộ mã lúc train.
+    Trả về (mã phân loại, giá trị số đã chuẩn hóa); thiếu / lạ -> 0 (= không rõ / trung bình)."""
+    codes = []
+    for c in encoder["cat_order"]:
+        v = values.get(c)
+        vals = encoder["cats"][c]
+        codes.append(vals.index(str(v)) + 1 if v is not None and str(v) in vals else 0)
+    nums = []
+    for c in encoder["num_order"]:
+        v, (mu, sd) = values.get(c), encoder["nums"][c]
+        nums.append(0.0 if v is None or pd.isna(v) else (float(v) - mu) / sd)
+    return np.array(codes, dtype=np.int64), np.array(nums, dtype=np.float32)
 
 
 # ---------------------------------------------------------------- chia dữ liệu

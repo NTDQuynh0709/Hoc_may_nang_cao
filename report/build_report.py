@@ -300,8 +300,7 @@ def cover(doc):
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(p.add_run("NGHIÊN CỨU VÀ ỨNG DỤNG MÔ HÌNH NEURAL COLLABORATIVE FILTERING "
-                       "TRONG HỆ THỐNG GỢI Ý THUÊ TRANG PHỤC CÁ NHÂN HÓA "
-                       "KẾT HỢP THÔNG TIN SỐ ĐO NGƯỜI DÙNG"), 16, bold=True)
+                       "TRONG HỆ THỐNG GỢI Ý TRANG PHỤC CÁ NHÂN HÓA"), 16, bold=True)
     for _ in range(3):
         doc.add_paragraph()
     for label in ("Giảng viên hướng dẫn:", "Sinh viên thực hiện:", "Mã số sinh viên:", "Lớp:"):
@@ -358,8 +357,8 @@ def chapter1(doc):
               "một mô hình dùng mạng nơ-ron nhiều tầng để học quan hệ giữa người dùng và sản phẩm thay cho tích "
               "vô hướng tuyến tính của phương pháp phân rã ma trận truyền thống. Đề tài cài đặt lại toàn bộ "
               "họ mô hình NCF, đề xuất một bản mở rộng có dùng thông tin số đo cơ thể của khách, đánh giá trên "
-              "bộ dữ liệu thuê trang phục thật Rent the Runway, và tích hợp mô hình vào website cho thuê "
-              "trang phục CostumeHub.")
+              "bộ dữ liệu thuê trang phục thật Rent the Runway, và xây dựng web demo gợi ý trang phục kèm phụ kiện "
+              "phối cùng cho khách mới, dùng danh sách sản phẩm của website cho thuê trang phục CostumeHub.")
     para(doc, "Nội dung đề tài bám sát kiến thức của môn học: học có giám sát và nguyên lý tối thiểu hóa rủi ro "
               "thực nghiệm (Bài 1), nơ-ron và perceptron (Bài 2), giới hạn tuyến tính của perceptron với bài toán "
               "XOR (Bài 3), mạng MLP, hàm mất mát cross-entropy, lan truyền ngược và các kỹ thuật huấn luyện, "
@@ -367,10 +366,10 @@ def chapter1(doc):
 
     doc.add_heading("CHƯƠNG 1. TỔNG QUAN ĐỀ TÀI", 1)
     doc.add_heading("1.1. Bối cảnh và lý do chọn đề tài", 2)
-    para(doc, "CostumeHub là website cho thuê trang phục (áo dài, vest, đầm dạ hội, trang phục hóa trang...). "
-              "Trang chủ hiện chỉ hiển thị các mẫu mới về và các mẫu được đánh giá cao, giống nhau cho mọi khách. "
-              "Một khách thường thuê áo dài cưới và một khách thường thuê đồ cosplay nhìn thấy cùng một danh sách. "
-              "Đề tài đặt mục tiêu cá nhân hóa danh sách này bằng học máy.")
+    para(doc, "Các website cho thuê trang phục (ví dụ CostumeHub: áo dài, váy tiệc, phụ kiện) thường chỉ hiển thị "
+              "mẫu mới về hoặc mẫu được thuê nhiều, giống nhau cho mọi khách. Một khách nhỏ nhắn hay thuê áo dài "
+              "kỷ yếu và một khách cao, thường dự tiệc nhìn thấy cùng một danh sách. Đề tài đặt mục tiêu cá nhân "
+              "hóa danh sách này bằng học máy, dựa trên lịch sử thuê và số đo cơ thể của khách.")
     para(doc, "NCF được chọn vì ba lý do: (1) đây là mô hình kinh điển, có cơ sở lý thuyết rõ ràng và nhiều "
               "nghiên cứu đối chứng; (2) kiến trúc của nó được ghép từ đúng các thành phần đã học trong môn "
               "(nơ-ron, MLP, sigmoid, cross-entropy, lan truyền ngược); (3) mô hình phù hợp với dữ liệu "
@@ -391,13 +390,14 @@ def chapter1(doc):
         "tuổi) và loại trang phục vào nhánh MLP.",
         "Đánh giá công bằng: dò siêu tham số riêng cho từng mô hình, chạy nhiều seed, so sánh với baseline "
         "độ phổ biến, dùng cả hai kiểu đánh giá sampled và full-ranking.",
-        "Tích hợp mô hình vào website CostumeHub thành mục \"Gợi ý cho bạn\" trên trang chủ.",
+        "Giải quyết **khách mới** (chưa có lịch sử) bằng kỹ thuật fold-in, kết hợp số đo cơ thể; gợi ý thêm "
+        "phụ kiện phối cùng; xây dựng web demo.",
     ])
     doc.add_heading("1.4. Phạm vi và đối tượng nghiên cứu", 2)
     bullets(doc, [
         "Dữ liệu thực nghiệm: bộ Rent the Runway (UCSD, McAuley) gồm 192.544 lượt thuê thật.",
-        "Dữ liệu ứng dụng: lịch sử thuê, yêu thích, đánh giá trên CostumeHub. Hiện là dữ liệu demo, dùng để "
-        "chứng minh hệ thống chạy được từ đầu đến cuối.",
+        "Dữ liệu demo: 80 sản phẩm của website CostumeHub (chỉ đọc) và 300 khách mô phỏng có số đo; dùng để "
+        "kiểm chứng kỹ thuật fold-in và chạy web demo, không dùng để kết luận trên khách thật.",
         "Không xét ảnh trang phục, văn bản đánh giá, và các mô hình tuần tự (sequential recommendation).",
     ])
     doc.add_heading("1.5. Bố cục báo cáo", 2)
@@ -565,6 +565,27 @@ def worked_example(doc):
               "256 mẫu cùng lúc.")
 
 
+def foldin_theory(doc):
+    doc.add_heading("2.11. Gợi ý cho khách mới: fold-in và dáng người", 2)
+    para(doc, "NCF chỉ biết những khách có trong dữ liệu huấn luyện, vì mỗi khách cần một vector embedding đã học. "
+              "Khách mới vào website chưa có vector này (bài toán khởi động lạnh). Kỹ thuật **fold-in** giải quyết "
+              "bằng cách giữ nguyên toàn bộ tham số Θ của mô hình đã train, và chỉ học vector của khách mới "
+              "(p_new cho nhánh GMF, p'_new cho nhánh MLP) từ vài mẫu khách cho biết là mình thích:")
+    equation(doc, "(p_new, p'_new) = argmin  L_BCE(mẫu thích = 1, mẫu ngẫu nhiên = 0) + λ‖p − p̄‖²", "2.11")
+    para(doc, "Trong đó p̄ là vector trung bình của mọi khách (khách \"điển hình\"), dùng làm điểm khởi tạo và "
+              "điều chuẩn kéo về. Bài toán tối ưu này dùng đúng hàm mất mát BCE, lan truyền ngược và Adam như khi "
+              "huấn luyện (Bài 4), chỉ khác là gradient chỉ cập nhật hai vector của khách mới. Mỗi lần gợi ý chạy "
+              "150 bước, mất khoảng 1 giây trên CPU.")
+    para(doc, "Số đo cơ thể đi vào nhánh MLP dưới dạng đặc trưng khách. Từ chiều cao, cân nặng và 3 vòng, hệ thống "
+              "suy ra ba nhãn dáng người: **vóc dáng** theo chiều cao (nhỏ nhắn < 155 cm ≤ trung bình < 165 cm ≤ "
+              "cao), **thể trạng** theo BMI chuẩn châu Á (mảnh mai < 18,5 ≤ cân đối < 23 ≤ đầy đặn) và **dáng 3 "
+              "vòng** theo tỉ lệ (quả lê, tam giác ngược, đồng hồ cát, quả táo, chữ nhật). Các số đo gốc được "
+              "chuẩn hóa z-score, các nhãn dùng embedding. Nhờ vậy, ngay cả khi khách chưa chọn mẫu nào, gợi ý "
+              "vẫn thay đổi theo dáng người.")
+    para(doc, "**Phối đồ** dùng lại cùng cơ chế: coi như khách đã chọn món chính, fold-in lại, rồi xếp hạng riêng "
+              "nhóm phụ kiện. Phụ kiện được chọn phụ thuộc cả gu của khách lẫn món chính.")
+
+
 def chapter3(doc, R):
     st = R["stats"] or {}
     after = st.get("sau_khi_loc", {})
@@ -625,34 +646,28 @@ def chapter3(doc, R):
         "mỗi epoch.",
     ])
 
-    doc.add_heading("3.4. Dữ liệu CostumeHub", 2)
-    para(doc, "Trên website CostumeHub, ba hành vi được coi là phản hồi ngầm dương: **thuê** (bảng RentalItems "
-              "nối Rentals), **yêu thích** (Favorites) và **đánh giá** (Reviews, bỏ đánh giá bị ẩn). Đặc trưng "
-              "trang phục gồm loại trang phục, dịp mặc và giá thuê mỗi ngày (lấy log). Dữ liệu được xuất bằng "
-              "lệnh chỉ đọc. Ban đầu website ở giai đoạn demo chỉ có 1 khách có lịch sử (11 lượt thuê) trên 80 mẫu, "
-              "không đủ để lọc cộng tác học được. Đề tài viết script tạo dữ liệu demo: thêm 64 mẫu thuộc 7 dòng "
-              "trang phục (áo dài cưới, áo dài dạo phố, áo dài kỷ yếu, váy dạ hội, đầm đi biển, váy cocktail, phụ "
-              "kiện cưới / đi biển) và 120 khách demo thuộc 8 nhóm gu. Mỗi khách có 4–10 đơn đã hoàn tất trong 12 "
-              "tháng qua (85% đúng gu, 15% ngẫu nhiên), phụ kiện thuê kèm theo gu, và vài lượt yêu thích. Mọi đơn "
-              "được đánh dấu DataKind = 'demo' theo cơ chế sẵn có của website. Sau khi thêm, dữ liệu gồm 1.222 "
-              "tương tác của 121 khách trên 144 mẫu. Mọi mẫu trong kho đều được đưa vào mô hình, kể cả mẫu chưa ai "
-              "thuê, để chúng vẫn được chấm điểm qua đặc trưng. Đây là dữ liệu mô phỏng, nên kết luận chính về "
-              "chất lượng mô hình vẫn lấy từ Rent the Runway.")
-
+    doc.add_heading("3.4. Dữ liệu demo: sản phẩm CostumeHub và khách mô phỏng", 2)
+    para(doc, "Web demo dùng danh sách 80 sản phẩm còn cho thuê của website CostumeHub (66 áo dài và váy tiệc, 14 "
+              "phụ kiện) cùng ảnh, đọc một lần bằng lệnh chỉ đọc. Đặc trưng trang phục gồm loại, dịp mặc và log "
+              "giá thuê. Website chỉ có 1 khách có lịch sử thuê, không đủ cho lọc cộng tác, nên đề tài sinh 300 "
+              "**khách mô phỏng** thuộc 7 nhóm gu (áo dài cưới hỏi, áo dài kỷ yếu, áo dài Tết, áo dài chụp ảnh, "
+              "váy dạ tiệc, váy chụp ảnh, váy dự cưới). Mỗi khách có 4–10 lượt thuê (85% đúng gu, 15% ngẫu "
+              "nhiên), phụ kiện thuê kèm theo gu. Chiều cao, cân nặng và 3 vòng được sinh theo phân bố riêng của "
+              "từng nhóm gu (ví dụ nhóm kỷ yếu mảnh hơn, nhóm dạ tiệc cao hơn, độ lệch chuẩn 5 cm và 6 kg nên các "
+              "nhóm chồng lấn nhiều). Đây là **quy luật giả định**: dữ liệu demo dùng để kiểm chứng mô hình học "
+              "đúng quy luật khi biết trước đáp án, còn kết luận về chất lượng trên dữ liệu thật lấy từ Rent the "
+              "Runway.")
 
 def chapter4(doc, R):
     doc.add_heading("CHƯƠNG 4. THIẾT KẾ VÀ CÀI ĐẶT", 1)
     doc.add_heading("4.1. Kiến trúc tổng thể", 2)
-    para(doc, "Hệ thống được tách thành hai dự án độc lập. Dự án học máy (Python, PyTorch) lo toàn bộ việc xử lý "
-              "dữ liệu, huấn luyện và đánh giá. Website CostumeHub (Node.js) chỉ đọc file kết quả. Cách tách này "
-              "giúp hai bên phát triển độc lập: website vẫn chạy bình thường khi chưa có mô hình, và mô hình có "
-              "thể train lại bất cứ lúc nào mà không phải khởi động lại website.")
-    table(doc, ["Bước", "Thành phần", "Đầu vào → Đầu ra"], [
-        ["1", "export_costumehub.py", "CSDL CostumeHub → costumehub_interactions.csv, costumehub_items.csv"],
-        ["2", "train.py --full", "CSV → checkpoint mô hình (.pt)"],
-        ["3", "recommend.py", "checkpoint → recommendations.json (top-10 mỗi khách + danh sách phổ biến)"],
-        ["4", "utils/recommendations.js (web)", "recommendations.json → mục \"Gợi ý cho bạn\" trên trang chủ"],
-    ], widths=[1.3, 5, 9.7], caption="Bảng 4.1. Luồng dữ liệu từ CSDL tới giao diện")
+    para(doc, "Dự án là một chương trình Python (PyTorch) độc lập, gồm hai luồng dùng chung phần mô hình:")
+    table(doc, ["Luồng", "Các bước"], [
+        ["Thực nghiệm", "Rent the Runway → data.py (chia leave-one-out, lấy mẫu âm) → train.py / run_experiments.py "
+                        "→ summary.csv → plots.py → báo cáo"],
+        ["Demo", "Sản phẩm CostumeHub (chỉ đọc) + khách mô phỏng → train.py --full → web/app.py: khách nhập số đo, "
+                 "chọn dịp và vài mẫu thích → foldin.py → gợi ý + phụ kiện phối cùng"],
+    ], widths=[3, 13], caption="Bảng 4.1. Hai luồng xử lý của dự án")
 
     doc.add_heading("4.2. Cấu trúc mã nguồn", 2)
     table(doc, ["File", "Chức năng"], [
@@ -662,8 +677,10 @@ def chapter4(doc, R):
         ["src/train.py", "Huấn luyện một mô hình: mini-batch, early stopping, đánh giá, lưu checkpoint"],
         ["src/run_experiments.py", "Dò siêu tham số → mô hình chính × 3 seed → ablation"],
         ["src/plots.py, src/data_stats.py", "Biểu đồ kết quả, thống kê dữ liệu"],
-        ["src/export_costumehub.py", "Xuất dữ liệu từ CSDL CostumeHub (chỉ đọc)"],
-        ["src/recommend.py", "Sinh top-K gợi ý cho từng khách → CSV và JSON"],
+        ["src/foldin.py", "Gợi ý cho khách mới bằng fold-in, phối đồ, thí nghiệm đánh giá"],
+        ["src/export_costumehub.py", "Đọc sản phẩm và ảnh từ CostumeHub (chỉ đọc)"],
+        ["src/simulate_customers.py", "Sinh khách mô phỏng có gu và số đo"],
+        ["web/app.py", "Web demo (Flask)"],
         ["tests/smoke_test.py", "Kiểm tra toàn bộ quy trình trên dữ liệu giả"],
         ["report/build_report.py", "Sinh báo cáo này từ kết quả thí nghiệm"],
     ], widths=[5.5, 10.5], caption="Bảng 4.2. Các thành phần mã nguồn")
@@ -707,33 +724,28 @@ def chapter4(doc, R):
         "**Ablation**: thay đổi số tầng ẩn của MLP (0–3), kích thước embedding GMF (8–64) và số mẫu âm (1–8).",
     ], style="List Number")
 
-    doc.add_heading("4.6. Tích hợp vào website CostumeHub", 2)
+    doc.add_heading("4.6. Web demo", 2)
     bullets(doc, [
-        "**Đọc dữ liệu an toàn**: CSDL PostgreSQL của CostumeHub chạy trong Docker và cố ý không mở cổng mạng. "
-        "Script xuất dữ liệu chạy lệnh COPY … TO STDOUT bên trong container qua docker exec, chỉ đọc, không "
-        "cần mật khẩu.",
-        "**Train cho web** dùng chế độ --full: gộp cả train, validation và test. Nếu không gộp, hai lượt thuê "
-        "gần nhất của mỗi khách (thông tin quan trọng nhất) sẽ không được học.",
-        "**Giao tiếp qua file**: recommend.py ghi recommendations.json vào thư mục ml/ của CostumeHub. Ghi ra "
-        "file tạm rồi đổi tên, để website không bao giờ đọc phải file đang ghi dở. Thư mục được gắn chỉ-đọc "
-        "vào container.",
-        "**Website**: utils/recommendations.js đọc file và chỉ đọc lại khi file thay đổi. Khách có lịch sử thấy "
-        "mục \"Gợi ý cho bạn\" (bỏ mẫu đã thuê, mẫu ngừng cho thuê; thiếu thì bù bằng mẫu phổ biến). Khách "
-        "chưa có trong mô hình thấy \"Có thể bạn sẽ thích\". Không có file hoặc file hỏng thì trang chủ như cũ.",
+        "**Bước 1, số đo**: tên, chiều cao, cân nặng, 3 vòng (không bắt buộc). Trang hiển thị ngay dáng người suy "
+        "ra (vóc dáng, thể trạng, dáng 3 vòng, BMI).",
+        "**Bước 2, dịp mặc**: chọn một hoặc vài dịp (cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh); danh sách mẫu và "
+        "kết quả chỉ lấy trong các dịp này.",
+        "**Bước 3, mẫu thích**: chọn tối đa 5 mẫu từ 8 mẫu hiển thị theo dịp (có nút xem thêm); không bắt buộc.",
+        "**Kết quả**: 8 mẫu xếp theo xác suất mô hình, mỗi mẫu có thanh phần trăm phù hợp và lý do lấy từ dữ liệu "
+        "(\"x khách thích mẫu bạn chọn cũng thuê mẫu này\"); 4 mẫu đầu có 2 phụ kiện phối cùng do mô hình chọn; "
+        "phần thu gọn so sánh với gợi ý phổ biến.",
     ])
-
-    doc.add_heading("4.7. Kết quả tích hợp", 2)
-    para(doc, "Quy trình đã chạy thật trên website: xuất dữ liệu qua docker exec, train NeuMF + đặc trưng ở chế "
-              "độ --full, sinh recommendations.json, tạo lại container web. Khi đăng nhập bằng tài khoản khách "
-              "demo, trang chủ hiển thị mục \"Gợi ý cho bạn\" gồm 6 mẫu khách chưa thuê, đúng thứ tự mô hình "
-              "xếp hạng, phía trên mục \"Mới về\". Kết quả đánh giá trên dữ liệu website ở mục 5.6.")
+    para(doc, "Kiểm tra trên web: hai khách không chọn mẫu nào, chỉ khác số đo, nhận hai danh sách khác nhau. Khách "
+              "150 cm, 42 kg nhận chủ yếu áo dài trắng (nhóm kỷ yếu); khách 168 cm, dáng đồng hồ cát nhận chủ yếu "
+              "váy maxi, đầm (nhóm váy). Điều này cho thấy nhánh đặc trưng số đo thực sự tác động tới gợi ý.")
 
     doc.add_heading("4.8. Kiểm thử", 2)
     para(doc, "tests/smoke_test.py sinh dữ liệu giả có quy luật: khách chia thành 6 nhóm sở thích, mỗi nhóm "
               "thuê chủ yếu (85%) một nhóm trang phục. Bài kiểm tra chạy toàn bộ quy trình và yêu cầu: mọi mô "
               "hình phải vượt baseline phổ biến ít nhất 0,2 HR@10; điểm full-ranking không vượt điểm sampled; "
-              "--full dùng hết dữ liệu; gợi ý không chứa mẫu khách đã thuê; quy trình nhiều seed và vẽ biểu đồ "
-              "chạy hết. Bài kiểm tra này đã phát hiện hai lỗi thật được mô tả ở Chương 6.")
+              "--full dùng hết dữ liệu; khách mới chọn 5 mẫu của một gu thì ít nhất 6/10 gợi ý fold-in thuộc gu đó; "
+              "quy trình nhiều seed và vẽ biểu đồ chạy hết. Bài kiểm tra này đã phát hiện các lỗi thật mô tả ở "
+              "Chương 6.")
 
 
 def chapter5(doc, R):
@@ -900,32 +912,38 @@ def case_study(doc, run):
 
 
 def costumehub_results(doc):
-    path = os.path.join(ROOT, "runs", "costumehub", "summary.csv")
-    doc.add_heading("5.6. Kết quả trên dữ liệu CostumeHub", 2)
+    path = os.path.join(ROOT, "runs", "costumehub", "foldin_eval.csv")
+    doc.add_heading("5.6. Gợi ý cho khách mới: fold-in và số đo", 2)
     if not os.path.exists(path):
-        para(doc, "[Chưa có kết quả trên CostumeHub]", italic=True)
+        para(doc, "[Chưa có kết quả - chạy python src/foldin.py --eval]", italic=True)
         return
-    S = pd.read_csv(path)
-    main = S[S.group == "main"]
-    best = main["test_full_NDCG@10_mean"].idxmax()
-    rows = [[f"**{NAMES.get(r['name'], r['name'])}**" if i == best else NAMES.get(r["name"], r["name"]),
-             pm(r["test_HR@10_mean"], r["test_HR@10_std"], 3), pm(r["test_full_HR@10_mean"], r["test_full_HR@10_std"], 3),
-             pm(r["test_full_NDCG@10_mean"], r["test_full_NDCG@10_std"], 3)] for i, r in main.iterrows()]
-    para(doc, "Cùng quy trình (dò siêu tham số, 3 seed, 60 epoch tối đa, patience 8) được chạy trên dữ liệu "
-              "CostumeHub sau khi bổ sung khách demo (121 khách, 144 mẫu, 1.222 tương tác).")
-    table(doc, ["Mô hình", "HR@10 (sampled)", "HR@10 (full)", "NDCG@10 (full)"], rows, widths=[4.6, 3.8, 3.8, 3.8],
-          size=10, caption="Bảng 5.5. Kết quả trên dữ liệu CostumeHub (trung bình ± độ lệch chuẩn qua 3 seed)")
-    pop = main[main.name == "pop"].iloc[0]
-    b = main.loc[best]
-    para(doc, f"Trên dữ liệu này mọi mô hình NCF đều vượt xa baseline phổ biến; tốt nhất là "
-              f"**{NAMES.get(b['name'], b['name'])}** với HR@10 full {b['test_full_HR@10_mean']:.3f}, gấp "
-              f"{b['test_full_HR@10_mean'] / pop['test_full_HR@10_mean']:.1f} lần baseline "
-              f"({pop['test_full_HR@10_mean']:.3f}). Khác với Rent the Runway, ở đây mỗi khách có gu rõ ràng và đủ "
-              "lịch sử (4–10 đơn), nên tín hiệu cộng tác mạnh. Cần lưu ý đây là dữ liệu mô phỏng có quy luật do đề "
-              "tài tạo ra, nên kết quả chỉ chứng minh mô hình học đúng quy luật khi dữ liệu đủ, không đại diện cho "
-              "khách thật. Mô hình đưa lên website là NeuMF + đặc trưng với cấu hình đã dò, train lại trên toàn bộ dữ "
-              "liệu (--full).")
-
+    E = pd.read_csv(path)
+    n_users = int(E["so_khach"].max())
+    para(doc, f"Thí nghiệm trên dữ liệu demo: giấu hẳn {n_users} khách mô phỏng (30%) khỏi lúc huấn luyện. Với mỗi "
+              "khách, mô hình chỉ được biết số đo và k mẫu đầu tiên trong lịch sử (coi như khách chọn trên web), "
+              "rồi phải đoán các lượt thuê còn lại. So sánh ba cách: gợi ý phổ biến, NeuMF fold-in không dùng số đo, "
+              "và NeuMF fold-in có số đo. Độ đo Recall@10 và NDCG@10 trên toàn bộ 80 mẫu.")
+    methods = list(dict.fromkeys(E["phuong_phap"]))
+    rows = []
+    for k, g in E.groupby("k_chon"):
+        g = g.set_index("phuong_phap")
+        best = g["Recall@10"].idxmax()
+        rows.append([str(k)] + [(f"**{g.loc[m, 'Recall@10']:.3f}**" if m == best else f"{g.loc[m, 'Recall@10']:.3f}")
+                                + f" / {g.loc[m, 'NDCG@10']:.3f}" for m in methods])
+    table(doc, ["Số mẫu khách chọn (k)"] + methods, rows, widths=[3.4, 4.2, 4.2, 4.2], size=10,
+          caption="Bảng 5.5. Gợi ý cho khách mới: Recall@10 / NDCG@10 (in đậm: tốt nhất)")
+    g0 = E[E.k_chon == E.k_chon.min()].set_index("phuong_phap")
+    gk = E[E.k_chon == E.k_chon.max()].set_index("phuong_phap")
+    para(doc, f"Khi khách **chưa chọn mẫu nào** (k = 0), mô hình không có số đo chỉ còn biết khách \"điển hình\" "
+              f"nên kém cả baseline phổ biến ({g0.loc[methods[1], 'Recall@10']:.3f} so với "
+              f"{g0.loc[methods[0], 'Recall@10']:.3f}); thêm số đo thì đạt {g0.loc[methods[2], 'Recall@10']:.3f}, "
+              f"cao nhất. Đây là bằng chứng số đo giúp đúng lúc cần nhất, khi khách mới chưa có thông tin nào khác. "
+              f"Khách chọn càng nhiều mẫu, fold-in càng hiểu gu: với k = {int(E.k_chon.max())}, NeuMF có số đo đạt "
+              f"{gk.loc[methods[2], 'Recall@10']:.3f}, gấp {gk.loc[methods[2], 'Recall@10'] / gk.loc[methods[0], 'Recall@10']:.1f} "
+              f"lần baseline. Khi đã có vài mẫu yêu thích, lợi ích của số đo nhỏ lại vì lịch sử đã chứa phần lớn "
+              "thông tin. Lưu ý quy luật số đo - gu trong dữ liệu demo là giả định do đề tài đặt ra, nên kết quả này "
+              "chứng minh cơ chế hoạt động đúng; mức độ hữu ích của số đo trên dữ liệu thật được đo ở Rent the Runway "
+              "(MLP / NeuMF + đặc trưng, Bảng 5.2).")
 
 def discussion_main(doc, main):
     m = main.set_index("name")
@@ -996,11 +1014,14 @@ def chapter6(doc):
          "Báo cáo thêm đánh giá full-ranking"],
         ["Mô hình cho web bỏ mất 2 lượt thuê mới nhất", "Leave-one-out giữ lại để đánh giá",
          "Chế độ --full gộp toàn bộ dữ liệu khi train cho web"],
-        ["Không kết nối được CSDL CostumeHub", "PostgreSQL trong Docker không mở cổng mạng (thiết kế bảo mật)",
-         "Đọc qua docker exec + psql COPY, chỉ đọc"],
-        ["Danh sách gợi ý trên website rỗng",
-         "Mô hình chỉ biết các mẫu đã từng được thuê; khách demo đã thuê hết các mẫu đó",
-         "Đưa toàn bộ mẫu trong kho vào mô hình; mẫu chưa ai thuê được chấm điểm qua đặc trưng"],
+        ["Khách mới không có embedding", "NCF chỉ biết khách có trong dữ liệu huấn luyện",
+         "Fold-in: giữ nguyên mô hình, chỉ học vector khách mới bằng BCE"],
+        ["Fold-in báo lỗi \"không có gradient\"", "Bọc cả bước tối ưu trong torch.no_grad()",
+         "Chỉ tắt gradient ở bước chấm điểm cuối"],
+        ["Mẫu chưa ai thuê không bao giờ được gợi ý", "Mô hình chỉ biết các mẫu đã có tương tác",
+         "Đưa mọi mẫu vào mô hình, chấm điểm qua đặc trưng trang phục"],
+        ["Website chỉ có 1 khách có lịch sử", "Website đang ở giai đoạn demo",
+         "Khách mô phỏng có gu và số đo, sinh trong dự án, không ghi vào website"],
     ], widths=[4.2, 6.3, 5.5], size=10, caption="Bảng 6.1. Các vấn đề và cách xử lý")
 
 
@@ -1014,21 +1035,20 @@ def chapter7(doc):
         "Cài đặt đầy đủ GMF, MLP, NeuMF, pre-training và bản mở rộng dùng đặc trưng số đo khách hàng.",
         "Xây dựng quy trình đánh giá công bằng và tái lập được: chia theo thời gian, dò siêu tham số riêng, "
         "nhiều seed, hai kiểu đánh giá, ablation, kiểm thử tự động.",
-        "Tích hợp thành công vào website CostumeHub dưới dạng mục \"Gợi ý cho bạn\", với cơ chế dự phòng khi "
-        "không có mô hình.",
+        "Giải quyết khách mới bằng fold-in kết hợp số đo, gợi ý phụ kiện phối cùng, và xây dựng web demo; thí "
+        "nghiệm cho thấy số đo giúp rõ nhất khi khách chưa chọn mẫu nào.",
     ])
     doc.add_heading("7.2. Hạn chế", 2)
     bullets(doc, [
-        "**Khởi động lạnh (cold-start)**: mẫu chưa ai thuê đã được chấm điểm qua đặc trưng, nhưng mẫu thêm "
-        "vào kho sau lần train phải train lại mới được gợi ý; khách mới chỉ nhận danh sách phổ biến.",
-        "Dữ liệu CostumeHub là dữ liệu mô phỏng (120 khách demo có gu rõ ràng), chưa đánh giá được hiệu quả "
-        "trên khách thật.",
+        "Khách mới được xử lý bằng fold-in, nhưng **mẫu mới** thêm vào kho sau lần train phải train lại mới "
+        "có embedding.",
+        "Quy luật số đo - gu trong dữ liệu demo là giả định; web demo chưa được đánh giá trên khách thật.",
         "Chưa dùng phản hồi vừa size (fit), văn bản đánh giá và hình ảnh trang phục.",
         "Mô hình phải train lại thủ công khi có dữ liệu mới.",
     ])
     doc.add_heading("7.3. Hướng phát triển", 2)
     bullets(doc, [
-        "Dùng đặc trưng trang phục để tính embedding cho mẫu mới, giải quyết cold-start.",
+        "Dùng đặc trưng trang phục để tính embedding cho mẫu mới (fold-in phía trang phục).",
         "Dùng trường fit (vừa / chật / rộng) để gợi ý cả **size** phù hợp, không chỉ mẫu.",
         "Thêm đặc trưng ảnh trang phục (CNN) và văn bản đánh giá.",
         "Thử các mô hình mới hơn như LightGCN, mô hình tuần tự (SASRec).",
@@ -1075,12 +1095,11 @@ def appendix(doc):
          ["python src/data_stats.py --data rtr --path data/renttherunway_final_data.json.gz --out runs/rtr",
           "python src/run_experiments.py --data rtr --path data/renttherunway_final_data.json.gz",
           "python src/plots.py --run runs/rtr", "python report/build_report.py"]),
-        ("Đưa gợi ý lên website CostumeHub",
-         ["python src/export_costumehub.py",
-          "python src/train.py --data costumehub --path data/costumehub_interactions.csv --model neumf_f "
-          "--min-interactions 2 --full --epochs 10 --save runs/web.pt",
-          "python src/recommend.py --ckpt runs/web.pt --json ../CostumeHub-demo-main/CostumeHub-demo-main/ml/"
-          "recommendations.json"]),
+        ("Web demo",
+         ["python src/export_costumehub.py", "python src/simulate_customers.py",
+          "python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f "
+          "--min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt",
+          "python src/foldin.py --eval", "python web/app.py   (mở http://127.0.0.1:5000)"]),
     ):
         p = doc.add_paragraph()
         set_font(p.add_run(title), 13, bold=True)
@@ -1122,6 +1141,7 @@ def main():
     chapter1(doc)
     chapter2(doc, fig_arch)
     worked_example(doc)
+    foldin_theory(doc)
     chapter3(doc, R)
     chapter4(doc, R)
     chapter5(doc, R)

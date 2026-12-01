@@ -1,47 +1,42 @@
 {% extends "base.html" %}
 {% block body %}
-<div class="box">
-  <h2>Mẫu bạn đã chọn</h2>
-  <div class="grid">
-    {% for p in liked %}
-    <div class="card"><img src="{{ p.image }}" alt=""><div class="t"><div class="n">{{ p.name }}</div></div></div>
-    {% endfor %}
+<section class="step">
+  <h2>Gợi ý cho {{ name or 'bạn' }}</h2>
+  <div class="badges" style="margin-top:0">
+    {% for l in labels %}<span class="badge">{{ l }}</span>{% endfor %}
+    {% for o in occ %}<span class="badge" style="background:#e9efe5;color:#5d6f53">{{ o }}</span>{% endfor %}
+    {% if liked %}<span class="muted">· dựa trên {{ liked|length }} mẫu bạn thích</span>{% endif %}
+    {% if not labels and not liked %}<span class="muted">Chưa có số đo hay mẫu yêu thích: đang gợi ý theo khách điển hình</span>{% endif %}
   </div>
-  <p><a href="/">← Chọn lại</a></p>
-</div>
+  <p class="muted" style="margin:10px 0 0"><a href="/">← Nhập lại</a></p>
+</section>
 
-<div class="cols">
-  <div class="box">
-    <h2>3. Gợi ý của mô hình NeuMF (fold-in)</h2>
+<section class="step">
+  <div class="grid">
     {% for r in results %}
-    <div class="rec">
+    <div class="item" style="cursor:default">
       <img src="{{ r.image }}" alt="">
-      <div>
-        <div><b>{{ loop.index }}. {{ r.name }}</b> <span class="score">phù hợp {{ r.prob }}%</span></div>
-        <div class="muted">{{ r.type }} · {{ r.occasion }} · {{ r.price }}/ngày</div>
-        <div>Lý do: {{ r.reason }}</div>
+      <div class="t">
+        <div class="n">{{ r.name }}</div>
+        <div class="bar"><i style="width:{{ r.prob }}%"></i></div>
+        <div class="muted">Phù hợp {{ r.prob }}% · {{ r.price }}/ngày</div>
+        <div class="muted" style="margin-top:4px">{{ r.reason }}</div>
         {% if r.outfit %}
-        <div style="margin-top:6px"><b>Phối cùng</b> <span class="muted">(mô hình chọn phụ kiện hợp với bạn + mẫu này)</span></div>
-        <div class="outfit">
-          {% for a in r.outfit %}
-          <div class="card"><img src="{{ a.image }}" alt=""><div class="t"><div class="n">{{ a.name }}</div><div class="muted">{{ a.prob }}%</div></div></div>
-          {% endfor %}
-        </div>
+        <div class="muted" style="margin-top:8px;font-weight:600;color:var(--ink)">Phối cùng</div>
+        <div class="pair">{% for a in r.outfit %}<img src="{{ a.image }}" title="{{ a.name }}" alt="">{% endfor %}</div>
         {% endif %}
       </div>
     </div>
     {% endfor %}
   </div>
 
-  <div class="box">
-    <h2>So sánh: gợi ý phổ biến</h2>
-    <p class="muted">Baseline: mẫu được thuê nhiều nhất, giống nhau cho mọi khách.</p>
-    {% for p in popular %}
-    <div class="rec" style="grid-template-columns: 70px 1fr">
-      <img src="{{ p.image }}" alt="" style="width:70px;height:85px">
-      <div><b>{{ loop.index }}. {{ p.name }}</b><div class="muted">{{ p.type }} · {{ p.occasion }}</div></div>
+  <details>
+    <summary>So sánh với gợi ý phổ biến (giống nhau cho mọi khách)</summary>
+    <div class="grid" style="margin-top:12px">
+      {% for p in popular %}
+      <div class="item" style="cursor:default"><img src="{{ p.image }}" alt=""><div class="t"><div class="n">{{ p.name }}</div></div></div>
+      {% endfor %}
     </div>
-    {% endfor %}
-  </div>
-</div>
+  </details>
+</section>
 {% endblock %}

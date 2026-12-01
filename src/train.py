@@ -47,6 +47,8 @@ def parse_args(argv=None):
     p.add_argument("--full", action="store_true",
                    help="train trên toàn bộ dữ liệu (cho web), không chia val/test, không early stopping")
     p.add_argument("--no-full-eval", action="store_true", help="bỏ đánh giá trên toàn bộ item (nhanh hơn)")
+    p.add_argument("--no-user-features", action="store_true",
+                   help="mô hình *_f chỉ dùng đặc trưng trang phục, bỏ số đo khách (để so sánh)")
     p.add_argument("--save", help="đường dẫn lưu checkpoint tốt nhất (.pt)")
     p.add_argument("--log", help="CSV ghi loss/metric từng epoch (mặc định cạnh --save)")
     p.add_argument("--seed", type=int, default=42, help="seed khởi tạo trọng số + lấy mẫu âm khi train")
@@ -149,6 +151,8 @@ def main(argv=None):
                 "seconds": 0.0, "params": 0}
 
     us, it = sides_of(ds) if args.model.endswith("_f") else (None, None)
+    if args.no_user_features:
+        us = None
     model = build(args.model, ds.n_users, ds.n_items, args.dim, layers, args.dropout, us, it).to(device)
     if args.model == "neumf" and args.pretrain_gmf and args.pretrain_mlp:
         g, _ = load_checkpoint(args.pretrain_gmf)

@@ -57,7 +57,15 @@ class SideFeatures(nn.Module):
     @staticmethod
     def spec(feat):
         return None if feat is None else {"cards": list(feat.cards), "n": len(feat.cat),
-                                          "n_cat": feat.cat.shape[1], "n_num": feat.num.shape[1]}
+                                          "n_cat": feat.cat.shape[1], "n_num": feat.num.shape[1],
+                                          "encoder": feat.encoder}
+
+    def vector(self, codes, nums):
+        """Vector đặc trưng cho một đối tượng mới (không có trong bảng buffer)."""
+        parts = [e(torch.as_tensor(codes[j:j + 1])) for j, e in enumerate(self.embs)]
+        if self.num.shape[1]:
+            parts.append(torch.as_tensor(nums, dtype=torch.float32).unsqueeze(0))
+        return torch.cat(parts, dim=-1).squeeze(0)
 
     @classmethod
     def from_spec(cls, spec):

@@ -6,12 +6,11 @@ Kiểm tra:
   - mọi mô hình học được quy luật (thắng hẳn baseline phổ biến) -> bắt lỗi kiểu ReLU chết
   - mô hình có đặc trưng phụ chạy được, checkpoint nạp lại được
   - đánh giá full nằm trong [0, 1] và không cao hơn sampled
-  - --full train trên toàn bộ dữ liệu; recommend.py không gợi ý lại mẫu đã thuê
+  - --full train trên toàn bộ dữ liệu; fold-in cho khách mới học đúng gu từ vài mẫu đã chọn
   - run_experiments.py (nhiều seed) + plots.py chạy hết
 
   .venv\\Scripts\\python tests/smoke_test.py
 """
-import json
 import os
 import subprocess
 import sys
@@ -81,13 +80,17 @@ def main():
     n_all = pd.read_csv(csv_path).drop_duplicates(["user", "item"]).shape[0]
     assert ckpt["full"] and sum(len(s) for s in ckpt["seen"]) == n_all, "--full phải dùng hết dữ liệu"
 
-    json_path = os.path.join(tmp, "recommendations.json")
-    run("src/recommend.py", "--ckpt", ck("web"), "--out", os.path.join(tmp, "recs.csv"), "--json", json_path)
-    recs = json.load(open(json_path, encoding="utf-8"))
-    seen = pd.read_csv(csv_path).groupby("user")["item"].apply(set)
-    assert len(recs["popular"]) == 10
-    for user, items in recs["users"].items():
-        assert len(items) == 10 and not set(items) & seen[int(user)], "gợi ý lại mẫu khách đã thuê"
+    # fold-in cho khách mới: chọn 5 mẫu của 1 gu -> top 10 phải chủ yếu thuộc gu đó
+    from foldin import recommend
+    model, _ = load_checkpoint(ck("web"))
+    items = pd.read_csv(os.path.join(tmp, "costumehub_items.csv")).set_index("item")["type"]
+    index = {int(it): i for i, it in enumerate(ckpt["item_ids"])}
+    group0 = [it for it, t in items.items() if t == "loai0"]
+    liked = {index[it] for it in group0[:5]}
+    top = [ckpt["item_ids"][i] for i, _ in recommend(model, liked, ckpt["n_items"], k=10)]
+    same = sum(items[int(t)] == "loai0" for t in top)
+    print(f"fold-in: {same}/10 gợi ý cùng gu với 5 mẫu đã chọn")
+    assert same >= 6 and not set(top) & set(group0[:5]), "fold-in không học được gu khách mới"
 
     # quy trình thí nghiệm nhiều seed + biểu đồ
     run_dir = os.path.join(tmp, "exp")

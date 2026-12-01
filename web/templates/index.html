@@ -1,20 +1,76 @@
 {% extends "base.html" %}
 {% block body %}
 <form method="post" action="/goi-y">
-  <div class="box">
-    <h2>1. Chọn 3–5 mẫu bạn thích</h2>
-    {% if error %}<p class="err">{{ error }}</p>{% endif %}
-    <div class="grid">
+  <section class="step">
+    <h2><span class="num">1</span> Số đo của bạn <span class="hint">· càng đủ, gợi ý càng chuẩn</span></h2>
+    <div class="fields">
+      <label>Tên<input name="name" placeholder="Ví dụ: Linh"></label>
+      <label>Chiều cao (cm)<input name="height" type="number" step="0.1" placeholder="158"></label>
+      <label>Cân nặng (kg)<input name="weight" type="number" step="0.1" placeholder="50"></label>
+      <label>Vòng 1 – ngực (cm)<input name="bust" type="number" placeholder="84"></label>
+      <label>Vòng 2 – eo (cm)<input name="waist" type="number" placeholder="66"></label>
+      <label>Vòng 3 – hông (cm)<input name="hip" type="number" placeholder="90"></label>
+    </div>
+    <div class="badges" id="body"><span class="muted">Nhập số đo để xem dáng người của bạn</span></div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span> Bạn cần trang phục cho dịp nào?</h2>
+    <div class="chips">
+      {% for o in occasions %}<label class="chip"><input type="checkbox" name="dip" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span> Chọn vài mẫu bạn thích <span class="hint">· không bắt buộc, tối đa 5</span></h2>
+    <div class="grid" id="grid">
       {% for p in products %}
-      <label class="card pick">
-        <input type="checkbox" name="liked" value="{{ p.id }}">
-        <img src="{{ p.image }}" alt="">
-        <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.type }} · {{ p.price }}/ngày</div></div>
+      <label class="item" data-occ="{{ p.occ|join('|') }}">
+        <input type="checkbox" name="liked" value="{{ p.id }}"><span class="tick"></span>
+        <img src="{{ p.image }}" alt="" loading="lazy">
+        <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
       </label>
       {% endfor %}
     </div>
-  </div>
+    <button type="button" class="more" id="more">Xem thêm mẫu</button>
+  </section>
 
-  <div class="box"><button class="btn" type="submit">2. Gợi ý trang phục</button></div>
+  <button class="submit" type="submit">Gợi ý trang phục cho tôi</button>
 </form>
+
+<script>
+  // Bước 1: dáng người tính ở máy chủ (cùng quy tắc với mô hình)
+  const f = document.forms[0], box = document.getElementById('body');
+  const keys = { height: 'h', weight: 'w', bust: 'b', waist: 'wa', hip: 'hp' };
+  let timer;
+  f.addEventListener('input', e => {
+    if (!(e.target.name in keys)) return;
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const q = new URLSearchParams(Object.entries(keys).map(([k, v]) => [v, f[k].value]));
+      const r = await (await fetch('/api/dang-nguoi?' + q)).json();
+      box.innerHTML = r.labels.length
+        ? r.labels.map(l => `<span class="badge">${l}</span>`).join('') + (r.bmi ? `<span class="muted">BMI ${r.bmi}</span>` : '')
+        : '<span class="muted">Nhập số đo để xem dáng người của bạn</span>';
+    }, 250);
+  });
+
+  // Bước 3: chỉ hiện 8 mẫu theo dịp đã chọn, bấm "Xem thêm" để hiện tiếp; tối đa chọn 5
+  const cards = [...document.querySelectorAll('.item')], more = document.getElementById('more');
+  let shown = 8;
+  function render() {
+    const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
+    const ok = cards.filter(c => c.querySelector('input').checked ||
+      !dips.length || dips.some(d => c.dataset.occ.split('|').includes(d)));
+    cards.forEach(c => c.style.display = 'none');
+    ok.slice(0, shown).forEach(c => c.style.display = '');
+    more.style.display = ok.length > shown ? '' : 'none';
+  }
+  f.querySelectorAll('[name=dip]').forEach(x => x.addEventListener('change', () => { shown = 8; render(); }));
+  more.addEventListener('click', () => { shown += 8; render(); });
+  f.addEventListener('change', e => {
+    if (e.target.name === 'liked' && f.querySelectorAll('[name=liked]:checked').length > 5) e.target.checked = false;
+  });
+  render();
+</script>
 {% endblock %}
