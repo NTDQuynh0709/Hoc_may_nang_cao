@@ -162,7 +162,19 @@ def main(argv=None):
         say("Đã khởi tạo NeuMF từ GMF + MLP đã train.")
 
     t_start = time.time()
-    opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    # Weight decay của Adam cộng λ·θ vào gradient của MỌI dòng embedding ở mỗi bước, kể cả dòng không có
+    # trong batch; Adam chuẩn hóa bước nên các dòng đó bị kéo về 0 khoảng lr mỗi bước, bất kể λ nhỏ cỡ nào
+    # (GMF seed 3 từng sập về toàn 0). Vì vậy: embedding không dùng weight decay của Adam, thay bằng phạt L2
+    # trên đúng các dòng được tra trong batch (cộng vào loss); các tầng Linear vẫn dùng weight decay.
+    embs = [m for m in model.modules() if isinstance(m, nn.Embedding)]
+    emb_ids = {id(p) for m in embs for p in m.parameters()}
+    opt = torch.optim.Adam([
+        {"params": [p for p in model.parameters() if id(p) not in emb_ids], "weight_decay": args.weight_decay},
+        {"params": [p for p in model.parameters() if id(p) in emb_ids], "weight_decay": 0.0},
+    ], lr=args.lr)
+    looked_up = []
+    hooks = [m.register_forward_hook(lambda m_, _inp, out: looked_up.append(out) if m_.training else None)
+             for m in embs]
     loss_fn = nn.BCEWithLogitsLoss()
     key = f"NDCG@{k}"
     best, best_state, bad, history = -1.0, None, 0, []
@@ -176,7 +188,10 @@ def main(argv=None):
         total = 0.0
         for s in range(0, len(y), args.batch_size):       # mini-batch: forward -> loss -> backward -> cập nhật
             sl = slice(s, s + args.batch_size)
+            looked_up.clear()
             loss = loss_fn(model(u[sl], i[sl]), y[sl])
+            if args.weight_decay:                              # L2 trên các embedding của batch
+                loss = loss + args.weight_decay * sum(e.pow(2).sum(-1).mean() for e in looked_up)
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -206,6 +221,8 @@ def main(argv=None):
                 break
 
     model.load_state_dict(best_state)
+    for h in hooks:
+        h.remove()
     test, val_best = None, None
     if not args.full:
         test = M.evaluate(score_candidates(model, test_u, test_c, device), k)

@@ -36,7 +36,7 @@ Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ w
 | 13 | Lan truyền ngược + Adam | Mini-batch 256 |
 | 14 | Khởi tạo Xavier, bias 0 | Tránh ReLU "chết" |
 | 15 | Early stopping | Theo NDCG@10 validation, patience 3 |
-| 16 | Weight decay (L2) | Chống overfitting |
+| 16 | Điều chuẩn L2 | Phạt L2 trên các embedding có trong batch (cộng vào loss) + weight decay cho tầng Linear; chống overfitting |
 | 17 | Dò siêu tham số | lr × weight decay, riêng từng mô hình, theo validation |
 
 ### Đánh giá
@@ -57,7 +57,7 @@ Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ w
 | 3 | Perceptron không giải được XOR | GMF / MLP không tầng ẩn chỉ tuyến tính; ablation `mlp_L0` |
 | 4 | MLP, ReLU, sigmoid, BCE, lan truyền ngược | Nhánh MLP; fold-in cũng là lan truyền ngược, chỉ cập nhật vector khách |
 | 4 | Mini-batch, early stopping, overfitting | Quy trình huấn luyện, đường cong train/val loss |
-| 4 | ReLU ngừng cập nhật, gradient ≈ 0 | Lỗi thực tế đã gặp và sửa (mục 6) |
+| 4 | ReLU ngừng cập nhật, gradient ≈ 0, điều chuẩn L2 | Lỗi thực tế đã gặp và sửa (mục 6) |
 
 ---
 
@@ -104,19 +104,20 @@ Kết quả trong `runs/rtr/` (`summary.csv`, `figures/`). Chạy toàn bộ m�
 
 ### 4.2 Web demo
 ```
-python src/export_costumehub.py      # đọc 80 sản phẩm + ảnh từ CostumeHub (cần web CostumeHub đang chạy bằng Docker)
+# 80 sản phẩm + ảnh CostumeHub đã có sẵn trong repo (data/costumehub_items.csv, web/static/costumehub/).
+# Chỉ khi muốn đọc lại từ CostumeHub (cần CostumeHub chạy bằng Docker): python src/export_costumehub.py
 python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu, có chiều cao, cân nặng, 3 vòng
 python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
 python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
 ```
-Giao diện hai cột: **trái** nhập thông tin, **phải** là kết quả, tự cập nhật mỗi khi đổi thông tin (không cần bấm nút).
+Giao diện hai cột: **trái** nhập số đo và dịp mặc; **phải** gồm 2 bước: ① chọn mẫu thích, ② lookbook (chỉ mở khi bấm **Xem lookbook**, sau đó tự cập nhật mỗi khi đổi thông tin).
 - **Số đo**: chiều cao, cân nặng (**bắt buộc**), 3 vòng (không bắt buộc, có lời nhắc nhập thêm), hiện ngay dáng người suy ra. Chưa nhập chiều cao, cân nặng mà bấm xem lookbook thì trang báo "Cần nhập số đo để tư vấn phù hợp".
 - **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
 - **Mẫu thích**: chọn ở cột phải (lưới mẫu lọc theo dịp, tối đa 5, không bắt buộc), xong bấm **Xem lookbook**.
 
 Kết quả kiểu lookbook: mẫu phù hợp nhất hiện ảnh lớn kèm **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện do mô hình chọn, tổng giá cả set); 8 mẫu khác xếp bên dưới, bấm vào mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Bấm ảnh để xem lớn. Cuối trang có phần so sánh với gợi ý phổ biến.
 
-Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô và khung lỗi lớn ở cột phải, máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
+Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô và một dòng tóm tắt cạnh nút Xem lookbook; máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
 
 Đánh giá fold-in: `python src/foldin.py --eval`
 
@@ -150,6 +151,7 @@ Khi khách chưa chọn mẫu nào, chỉ bản có số đo vượt được ba
 |---|---|---|
 | MLP ra HR@10 = 0 | 100% ReLU tầng cuối chết, đầu ra hằng số | Khởi tạo Xavier, bias 0 |
 | MLP kẹt, early stopping dừng ở epoch 1 | Embedding std 0,01 quá nhỏ, gradient ≈ 0 | Embedding MLP std 0,05 |
+| GMF seed 3 ra HR@10 = 0, embedding ≈ 0 | Weight decay của Adam cộng λθ vào gradient của **mọi** dòng embedding mỗi bước; Adam chuẩn hóa bước nên dòng không có trong batch bị kéo về 0 khoảng lr/bước | Embedding không dùng weight decay của Adam, thay bằng phạt L2 trên embedding của batch |
 | GMF overfit sớm, thua baseline | Dữ liệu thưa, dùng chung siêu tham số | Early stopping, dò tham số riêng |
 | Kết quả dao động | 1 seed | 3 seed |
 | Đánh giá sampled có thể lệch | 99 mẫu âm ngẫu nhiên dễ xếp hạng | Thêm full-ranking |

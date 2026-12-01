@@ -451,14 +451,18 @@ def chapter2(doc):
     para(doc, "Gradient của L theo mọi tham số được tính bằng lan truyền ngược (quy tắc chuỗi). Với sigmoid kết hợp BCE, "
               "gradient tại đầu ra có dạng đơn giản ∂L/∂z = ŷ − y. Tham số được cập nhật bằng Adam:")
     equation(doc, "m ← β₁m + (1−β₁)g,   v ← β₂v + (1−β₂)g²,   θ ← θ − η · m̂ / (√v̂ + ε)", "2.7")
-    para(doc, "Chống overfitting bằng weight decay (thêm λ‖θ‖² vào hàm mất mát) và early stopping theo validation.")
+    para(doc, "Chống overfitting bằng điều chuẩn L2 và early stopping theo validation. Với embedding, L2 chỉ phạt các "
+              "dòng có trong mini-batch (cộng λ·‖e‖² vào loss); các tầng Linear dùng weight decay của Adam. Lý do: "
+              "weight decay của Adam cộng λθ vào gradient của mọi dòng embedding ở mỗi bước, và vì Adam chuẩn hóa độ "
+              "lớn bước, các dòng không có trong batch bị kéo về 0 khoảng lr mỗi bước dù λ rất nhỏ (mục 3.6).")
+    equation(doc, "L = L_BCE + λ · (1/B) Σ_batch ( ‖p_u‖² + ‖q_i‖² )", "2.8")
     doc.add_heading("2.6. Fold-in cho khách mới", 2)
-    equation(doc, "(p_new, p'_new) = argmin  L_BCE(mẫu chọn = 1, mẫu ngẫu nhiên = 0) + λ‖p − p̄‖²", "2.8")
+    equation(doc, "(p_new, p'_new) = argmin  L_BCE(mẫu chọn = 1, mẫu ngẫu nhiên = 0) + λ‖p − p̄‖²", "2.9")
     para(doc, "Chỉ hai vector của khách mới được cập nhật (150 bước Adam), mọi tham số khác giữ nguyên; p̄ là vector "
               "trung bình của mọi khách.")
     doc.add_heading("2.7. Độ đo đánh giá", 2)
     para(doc, "Gọi r_u là hạng của trang phục thật trong danh sách gợi ý của khách u (0 = đứng đầu):")
-    equation(doc, "HR@K = (1/|U|) Σ_u 𝟙[r_u < K],        NDCG@K = (1/|U|) Σ_u 𝟙[r_u < K] / log₂(r_u + 2)", "2.9")
+    equation(doc, "HR@K = (1/|U|) Σ_u 𝟙[r_u < K],        NDCG@K = (1/|U|) Σ_u 𝟙[r_u < K] / log₂(r_u + 2)", "2.10")
     para(doc, "HR@10 là tỉ lệ khách có mẫu thật trong top 10; NDCG@10 thưởng thêm khi mẫu thật đứng cao. Đánh giá theo "
               "hai cách: sampled (mẫu thật + 99 mẫu âm ngẫu nhiên, như bài báo gốc) và full-ranking (xếp giữa toàn bộ "
               "trang phục khách chưa thuê).")
@@ -544,6 +548,8 @@ def chapter3(doc, R):
     table(doc, ["Vấn đề", "Nguyên nhân", "Cách xử lý"], [
         ["MLP cho HR@10 = 0", "100% nơ-ron ReLU tầng cuối \"chết\", đầu ra hằng số", "Khởi tạo Xavier, bias 0"],
         ["MLP kẹt, dừng ở epoch 1", "Embedding khởi tạo quá nhỏ, gradient ≈ 0", "Embedding MLP N(0; 0,05)"],
+        ["GMF seed 3 cho HR@10 = 0, embedding ≈ 0", "Weight decay của Adam kéo mọi dòng embedding (kể cả không có "
+         "trong batch) về 0 khoảng lr mỗi bước", "Phạt L2 chỉ trên embedding của batch; chạy lại toàn bộ thí nghiệm"],
         ["GMF overfit sớm, thua baseline", "Dữ liệu thưa, dùng chung siêu tham số",
          "Early stopping, dò tham số riêng từng mô hình"],
         ["Kết quả dao động", "Chỉ chạy 1 seed", "3 seed, báo cáo trung bình ± độ lệch chuẩn"],
