@@ -629,10 +629,15 @@ def chapter3(doc, R):
     para(doc, "Trên website CostumeHub, ba hành vi được coi là phản hồi ngầm dương: **thuê** (bảng RentalItems "
               "nối Rentals), **yêu thích** (Favorites) và **đánh giá** (Reviews, bỏ đánh giá bị ẩn). Đặc trưng "
               "trang phục gồm loại trang phục, dịp mặc và giá thuê mỗi ngày (lấy log). Dữ liệu được xuất bằng "
-              "lệnh chỉ đọc. Do website đang ở giai đoạn demo, CSDL hiện chỉ có 1 khách có lịch sử (11 lượt thuê) "
-              "trên 80 mẫu. Vì vậy mọi kết luận về chất lượng mô hình trong báo cáo đều lấy từ Rent the Runway; "
-              "dữ liệu CostumeHub dùng để chứng minh hệ thống hoạt động từ đầu đến cuối. Mọi mẫu trong kho đều "
-              "được đưa vào mô hình, kể cả mẫu chưa ai thuê, để chúng vẫn được chấm điểm qua đặc trưng.")
+              "lệnh chỉ đọc. Ban đầu website ở giai đoạn demo chỉ có 1 khách có lịch sử (11 lượt thuê) trên 80 mẫu, "
+              "không đủ để lọc cộng tác học được. Đề tài viết script tạo dữ liệu demo: thêm 64 mẫu thuộc 7 dòng "
+              "trang phục (áo dài cưới, áo dài dạo phố, áo dài kỷ yếu, váy dạ hội, đầm đi biển, váy cocktail, phụ "
+              "kiện cưới / đi biển) và 120 khách demo thuộc 8 nhóm gu. Mỗi khách có 4–10 đơn đã hoàn tất trong 12 "
+              "tháng qua (85% đúng gu, 15% ngẫu nhiên), phụ kiện thuê kèm theo gu, và vài lượt yêu thích. Mọi đơn "
+              "được đánh dấu DataKind = 'demo' theo cơ chế sẵn có của website. Sau khi thêm, dữ liệu gồm 1.222 "
+              "tương tác của 121 khách trên 144 mẫu. Mọi mẫu trong kho đều được đưa vào mô hình, kể cả mẫu chưa ai "
+              "thuê, để chúng vẫn được chấm điểm qua đặc trưng. Đây là dữ liệu mô phỏng, nên kết luận chính về "
+              "chất lượng mô hình vẫn lấy từ Rent the Runway.")
 
 
 def chapter4(doc, R):
@@ -721,7 +726,7 @@ def chapter4(doc, R):
     para(doc, "Quy trình đã chạy thật trên website: xuất dữ liệu qua docker exec, train NeuMF + đặc trưng ở chế "
               "độ --full, sinh recommendations.json, tạo lại container web. Khi đăng nhập bằng tài khoản khách "
               "demo, trang chủ hiển thị mục \"Gợi ý cho bạn\" gồm 6 mẫu khách chưa thuê, đúng thứ tự mô hình "
-              "xếp hạng, phía trên mục \"Mới về\".")
+              "xếp hạng, phía trên mục \"Mới về\". Kết quả đánh giá trên dữ liệu website ở mục 5.6.")
 
     doc.add_heading("4.8. Kiểm thử", 2)
     para(doc, "tests/smoke_test.py sinh dữ liệu giả có quy luật: khách chia thành 6 nhóm sở thích, mỗi nhóm "
@@ -793,7 +798,9 @@ def chapter5(doc, R):
               "**overfitting** (Bài 4, tình huống A): mô hình bắt đầu ghi nhớ các cặp train thay vì học quy luật "
               "chung. Early stopping theo validation giữ lại trọng số ở thời điểm tốt nhất.")
 
-    doc.add_heading("5.6. Ablation study", 2)
+    costumehub_results(doc)
+
+    doc.add_heading("5.7. Ablation study", 2)
     res = R["results"]
     for group, title, label, fig_name, note in (
         ("layers", "Số tầng ẩn của MLP", "Số tầng ẩn", "ablation_layers.png",
@@ -808,7 +815,7 @@ def chapter5(doc, R):
          "Nhiều mẫu âm hơn cho mô hình nhiều thông tin về những gì khách không chọn, đổi lại thời gian mỗi "
          "epoch tăng tuyến tính và dữ liệu càng mất cân bằng."),
     ):
-        doc.add_heading(f"5.6.{list(('layers', 'dim', 'neg')).index(group) + 1}. {title}", 3)
+        doc.add_heading(f"5.7.{list(('layers', 'dim', 'neg')).index(group) + 1}. {title}", 3)
         g = res[res.group == group] if res is not None else None
         if g is not None and not g.empty:
             rows = [[r["name"].split("_")[-1].lstrip("Ldneg"), fmt(r["test_HR@10"]), fmt(r["test_NDCG@10"]),
@@ -890,6 +897,34 @@ def case_study(doc, run):
         para(doc, "Các loại trang phục được gợi ý nhiều nhất: " + ", ".join(f"{c} ({k})" for c, k in
              Counter(cats).most_common(3)) + ". So sánh với lịch sử thuê ở trên cho thấy mô hình gợi ý theo "
              "đúng nhóm loại trang phục khách hay thuê, đồng thời đưa ra những mẫu cụ thể khách chưa thuê.")
+
+
+def costumehub_results(doc):
+    path = os.path.join(ROOT, "runs", "costumehub", "summary.csv")
+    doc.add_heading("5.6. Kết quả trên dữ liệu CostumeHub", 2)
+    if not os.path.exists(path):
+        para(doc, "[Chưa có kết quả trên CostumeHub]", italic=True)
+        return
+    S = pd.read_csv(path)
+    main = S[S.group == "main"]
+    best = main["test_full_NDCG@10_mean"].idxmax()
+    rows = [[f"**{NAMES.get(r['name'], r['name'])}**" if i == best else NAMES.get(r["name"], r["name"]),
+             pm(r["test_HR@10_mean"], r["test_HR@10_std"], 3), pm(r["test_full_HR@10_mean"], r["test_full_HR@10_std"], 3),
+             pm(r["test_full_NDCG@10_mean"], r["test_full_NDCG@10_std"], 3)] for i, r in main.iterrows()]
+    para(doc, "Cùng quy trình (dò siêu tham số, 3 seed, 60 epoch tối đa, patience 8) được chạy trên dữ liệu "
+              "CostumeHub sau khi bổ sung khách demo (121 khách, 144 mẫu, 1.222 tương tác).")
+    table(doc, ["Mô hình", "HR@10 (sampled)", "HR@10 (full)", "NDCG@10 (full)"], rows, widths=[4.6, 3.8, 3.8, 3.8],
+          size=10, caption="Bảng 5.5. Kết quả trên dữ liệu CostumeHub (trung bình ± độ lệch chuẩn qua 3 seed)")
+    pop = main[main.name == "pop"].iloc[0]
+    b = main.loc[best]
+    para(doc, f"Trên dữ liệu này mọi mô hình NCF đều vượt xa baseline phổ biến; tốt nhất là "
+              f"**{NAMES.get(b['name'], b['name'])}** với HR@10 full {b['test_full_HR@10_mean']:.3f}, gấp "
+              f"{b['test_full_HR@10_mean'] / pop['test_full_HR@10_mean']:.1f} lần baseline "
+              f"({pop['test_full_HR@10_mean']:.3f}). Khác với Rent the Runway, ở đây mỗi khách có gu rõ ràng và đủ "
+              "lịch sử (4–10 đơn), nên tín hiệu cộng tác mạnh. Cần lưu ý đây là dữ liệu mô phỏng có quy luật do đề "
+              "tài tạo ra, nên kết quả chỉ chứng minh mô hình học đúng quy luật khi dữ liệu đủ, không đại diện cho "
+              "khách thật. Mô hình đưa lên website là NeuMF + đặc trưng với cấu hình đã dò, train lại trên toàn bộ dữ "
+              "liệu (--full).")
 
 
 def discussion_main(doc, main):
@@ -986,8 +1021,8 @@ def chapter7(doc):
     bullets(doc, [
         "**Khởi động lạnh (cold-start)**: mẫu chưa ai thuê đã được chấm điểm qua đặc trưng, nhưng mẫu thêm "
         "vào kho sau lần train phải train lại mới được gợi ý; khách mới chỉ nhận danh sách phổ biến.",
-        "Dữ liệu CostumeHub hiện là dữ liệu demo (1 khách có lịch sử, 11 lượt thuê trên 80 mẫu), chưa đủ để "
-        "phần lọc cộng tác phát huy và chưa đánh giá được hiệu quả trên khách thật.",
+        "Dữ liệu CostumeHub là dữ liệu mô phỏng (120 khách demo có gu rõ ràng), chưa đánh giá được hiệu quả "
+        "trên khách thật.",
         "Chưa dùng phản hồi vừa size (fit), văn bản đánh giá và hình ảnh trang phục.",
         "Mô hình phải train lại thủ công khi có dữ liệu mới.",
     ])

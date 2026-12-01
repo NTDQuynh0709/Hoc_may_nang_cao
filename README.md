@@ -162,7 +162,7 @@ CSDL CostumeHub chạy trong Docker và **không mở cổng mạng**, nên scri
 python src/export_costumehub.py
 
 # 3. Train trên TOÀN BỘ dữ liệu (--full), nếu không 2 lượt thuê gần nhất của mỗi khách sẽ bị bỏ
-python src/train.py --data costumehub --path data/costumehub_interactions.csv --model neumf_f --min-interactions 2 --full --epochs 10 --save runs/web.pt
+python src/train.py --data costumehub --path data/costumehub_interactions.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
 
 # 4. Sinh gợi ý vào thư mục ml/ của CostumeHub
 python src/recommend.py --ckpt runs/web.pt --json ../CostumeHub-demo-main/CostumeHub-demo-main/ml/recommendations.json
@@ -178,7 +178,15 @@ Trang chủ CostumeHub tự đọc file mới, không cần khởi động lại
 
 Kiểm tra: đăng nhập `khachhang` / `123456` (tài khoản demo) tại http://127.0.0.1:3001, trang chủ có mục "Gợi ý cho bạn" phía trên "Mới về". Lần đầu sau khi cập nhật code cần `docker compose up -d --build web` để container web nhận code mới và thư mục `ml/`.
 
-> Dữ liệu CostumeHub hiện là dữ liệu demo: chỉ 1 khách (`khachhang`) có lịch sử thuê (11 lượt) trên 80 mẫu. Lọc cộng tác cần nhiều khách mới học được "khách giống nhau thích gì", nên ở đây gợi ý chủ yếu dựa vào đặc trưng trang phục. Phần này chứng minh hệ thống chạy được từ đầu đến cuối; kết luận về chất lượng mô hình lấy từ thực nghiệm trên Rent the Runway. Khi website có thêm khách thật, chạy lại 3 lệnh trên là mô hình học được phần cộng tác.
+> **Dữ liệu demo cho lọc cộng tác.** Ban đầu CSDL chỉ có 1 khách có lịch sử thuê, không đủ để lọc cộng tác học được gì. Script `seed/seed-ncf-demo.js` (trong repo CostumeHub) thêm 64 mẫu thuộc 7 dòng trang phục và 120 khách demo thuộc 8 nhóm gu, với 815 đơn đã hoàn tất trong quá khứ (`DataKind = 'demo'`, ẩn khi `DEMO_DATA=false`, không chiếm lịch):
+>
+> ```
+> docker cp seed/seed-ncf-demo.js costumehub_web:/app/seed/
+> docker exec costumehub_web node seed/seed-ncf-demo.js          # tạo
+> docker exec costumehub_web node seed/seed-ncf-demo.js --xoa    # gỡ sạch
+> ```
+>
+> Đánh giá trên dữ liệu này (`run_experiments.py --data costumehub --stages tune,main --epochs 60 --patience 8`, 3 seed, full-ranking trên 144 mẫu): baseline phổ biến HR@10 = 0,157; GMF 0,523; NeuMF 0,526; **NeuMF + đặc trưng 0,551**. Lưu ý đây là dữ liệu mô phỏng có quy luật gu rõ ràng, nên điểm cao hơn nhiều so với dữ liệu thật Rent the Runway; kết luận chính vẫn lấy từ Rent the Runway.
 
 ### 4.3 Sinh báo cáo Word
 
