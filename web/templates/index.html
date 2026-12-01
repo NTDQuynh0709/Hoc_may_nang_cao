@@ -20,9 +20,18 @@
       </section>
 
       <section>
-        <h2>Dịp mặc</h2>
+        <h2>Sở thích <span class="muted" style="font-family:'DM Sans'">· không bắt buộc</span></h2>
+        <div class="sub">Dịp mặc</div>
         <div class="chips">
           {% for o in occasions %}<label class="chip"><input type="checkbox" name="dip" value="{{ o }}"><span>{{ o }}</span></label>{% endfor %}
+        </div>
+        <div class="sub">Loại trang phục</div>
+        <div class="chips">
+          {% for t in types %}<label class="chip"><input type="checkbox" name="loai" value="{{ t }}"><span>{{ t }}</span></label>{% endfor %}
+        </div>
+        <div class="sub">Màu yêu thích</div>
+        <div class="chips">
+          {% for c, (pat, hex) in colors.items() %}<label class="chip"><input type="checkbox" name="mau" value="{{ c }}"><span><i class="dot" style="background:{{ hex }}"></i>{{ c }}</span></label>{% endfor %}
         </div>
       </section>
 
@@ -47,10 +56,10 @@
     <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
     <section id="choose">
       <p class="muted" style="margin:12px 0 0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
-        Danh sách lọc theo dịp bạn chọn bên trái.</p>
+        Danh sách lọc theo dịp, loại và màu bạn chọn bên trái.</p>
       <div class="grid">
         {% for p in products %}
-        <label class="card pick" data-occ="{{ p.occ|join('|') }}">
+        <label class="card pick" data-dip="{{ p.occ|join('|') }}" data-loai="{{ p.type }}" data-mau="{{ p.colors|join('|') }}">
           <input type="checkbox" form="f" name="liked" value="{{ p.id }}"><span class="tick"></span>
           <button type="button" class="zoom" data-zoom="{{ p.image }}" title="Xem ảnh lớn"><svg width="15" height="15" viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
@@ -138,7 +147,7 @@ async function update() {
   render();
 }
 f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showAlert(); schedule(); } });
-f.addEventListener('change', e => { if (e.target.name === 'dip') { page = 1; filterPicks(); schedule(100); } });
+f.addEventListener('change', e => { if (['dip', 'loai', 'mau'].includes(e.target.name)) { page = 1; filterPicks(); schedule(100); } });
 
 async function updateBody() {
   const q = new URLSearchParams(['height', 'weight', 'bust', 'waist', 'hip'].map(k => [k, f[k].value]));
@@ -158,8 +167,9 @@ function render() {
   showBody(d.labels, d.bmi);
   document.getElementById('tags').innerHTML =
     d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') +
-    d.occ.map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
+    [...d.occ, ...d.loai, ...d.mau].map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
     (d.n_liked ? `<span class="muted">· dựa trên ${d.n_liked} mẫu bạn thích</span>` : '') +
+    (d.relaxed ? `<div class="hint">ℹ ${esc(d.relaxed)}</div>` : '') +
     (!d.has_rounds ? '<div class="hint">💡 Bạn chưa nhập đủ 3 vòng: gợi ý đang dựa trên chiều cao, cân nặng. Nhập thêm vòng ngực, eo, hông để tư vấn dáng người chuẩn hơn.</div>' : '');
 
   const rank = d.results.findIndex(r => r.id === heroId) + 1;
@@ -247,14 +257,16 @@ document.getElementById('to-choose').onclick = () => show('choose');
 const PER = 12;
 let page = 1;
 function filterPicks() {
-  const dips = [...f.querySelectorAll('[name=dip]:checked')].map(x => x.value);
-  const list = picks.filter(c => !dips.length || dips.some(d => c.dataset.occ.split('|').includes(d)));
+  // lọc theo dịp, loại, màu (mỗi nhóm: không chọn = không lọc; chọn nhiều = khớp một trong số đó)
+  const want = k => [...f.querySelectorAll(`[name=${k}]:checked`)].map(x => x.value);
+  const sel = { dip: want('dip'), loai: want('loai'), mau: want('mau') };
+  const list = picks.filter(c => Object.entries(sel).every(([k, v]) => !v.length || v.some(x => c.dataset[k].split('|').includes(x))));
   const pages = Math.max(1, Math.ceil(list.length / PER));
   page = Math.min(page, pages);
   picks.forEach(c => c.style.display = 'none');
   list.slice((page - 1) * PER, page * PER).forEach(c => c.style.display = '');
   const btn = (p, label, extra = '') => `<button type="button" data-page="${p}" ${extra}>${label}</button>`;
-  const html = pages < 2 ? '' :
+  const html = !list.length ? '<span class="muted">Không có mẫu khớp đủ các lựa chọn bên trái, thử bỏ bớt màu hoặc loại.</span>' : pages < 2 ? '' :
     btn(page - 1, '‹', page === 1 ? 'disabled aria-label="Trang trước"' : 'aria-label="Trang trước"') +
     Array.from({ length: pages }, (_, k) => btn(k + 1, k + 1, k + 1 === page ? 'class="on" aria-current="page"' : '')).join('') +
     btn(page + 1, '›', page === pages ? 'disabled aria-label="Trang sau"' : 'aria-label="Trang sau"') +

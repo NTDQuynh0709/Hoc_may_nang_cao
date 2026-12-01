@@ -110,9 +110,9 @@ python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu
 python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
 python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
 ```
-Giao diện hai cột: **trái** nhập số đo và dịp mặc; **phải** gồm 2 bước: ① chọn mẫu thích, ② lookbook (chỉ mở khi bấm **Xem lookbook**, sau đó tự cập nhật mỗi khi đổi thông tin).
+Giao diện hai cột: **trái** nhập số đo và sở thích; **phải** gồm 2 bước: ① chọn mẫu thích, ② lookbook (chỉ mở khi bấm **Xem lookbook**, sau đó tự cập nhật mỗi khi đổi thông tin).
 - **Số đo**: chiều cao, cân nặng (**bắt buộc**), 3 vòng (không bắt buộc, có lời nhắc nhập thêm), hiện ngay dáng người suy ra. Chưa nhập chiều cao, cân nặng mà bấm xem lookbook thì trang báo "Cần nhập số đo để tư vấn phù hợp".
-- **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
+- **Sở thích** (không bắt buộc): dịp mặc (cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh), loại trang phục (áo dài, váy tiệc), màu yêu thích (đỏ, hồng, tím, trắng, cam, xanh). Sở thích dùng để lọc ứng viên, thứ tự vẫn do mô hình xếp; không còn mẫu nào khớp thì nới dần điều kiện (bỏ màu, rồi loại, rồi dịp) và báo cho khách.
 - **Mẫu thích**: chọn ở cột phải (lưới mẫu lọc theo dịp, tối đa 5, không bắt buộc), xong bấm **Xem lookbook**.
 
 Kết quả kiểu lookbook: mẫu phù hợp nhất hiện ảnh lớn kèm **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện do mô hình chọn, tổng giá cả set); 8 mẫu khác xếp bên dưới, bấm vào mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Bấm ảnh để xem lớn. Cuối trang có phần so sánh với gợi ý phổ biến.

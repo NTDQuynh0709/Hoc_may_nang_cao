@@ -32,6 +32,11 @@ OCCASIONS = {                                   # nhãn hiển thị -> biểu t
     "Đám cưới, ăn hỏi": r"cưới|ăn hỏi", "Kỷ yếu, tốt nghiệp": r"kỷ yếu|tốt nghiệp", "Tết, lễ hội": r"tết|lễ hội",
     "Dạ tiệc, sự kiện": r"dạ tiệc|sự kiện", "Chụp ảnh, du lịch": r"chụp ảnh|du lịch",
 }
+TYPES = ["Áo dài", "Váy tiệc"]                  # loại trang phục chính
+COLORS = {                                      # màu hiển thị -> (từ khóa trong tên sản phẩm, mã màu chấm tròn)
+    "Đỏ": (r"đỏ", "#c0392b"), "Hồng": (r"hồng", "#e8a0b4"), "Tím": (r"tím", "#7d4e9e"),
+    "Trắng": (r"trắng|ngà", "#f4f1ea"), "Cam": (r"cam", "#e07b39"), "Xanh": (r"xanh|navy", "#3f7f9a"),
+}
 
 # ô số đo: (tên, nhãn, ví dụ, nhỏ nhất, lớn nhất) — dùng chung cho kiểm tra ở trình duyệt và máy chủ
 FIELDS = [("height", "Chiều cao (cm)", 158, 130, 200), ("weight", "Cân nặng (kg)", 50, 30, 150),
@@ -61,9 +66,13 @@ def occ_tags(pid):
     return [k for k, pat in OCCASIONS.items() if re.search(pat, occ, re.I)]
 
 
+def color_tags(pid):
+    return [k for k, (pat, _) in COLORS.items() if re.search(pat, str(items.loc[pid, "name"]), re.I)]
+
+
 def card(pid, prob=None):
     r = items.loc[pid]
-    return {"id": pid, "name": r["name"], "type": r["type"], "occ": occ_tags(pid),
+    return {"id": pid, "name": r["name"], "type": r["type"], "occ": occ_tags(pid), "colors": color_tags(pid),
             "price": f"{int(r['price']):,}đ".replace(",", "."), "price_v": int(r["price"]), "image": "/static/costumehub" + str(r["image"]),
             "prob": None if prob is None else round(prob * 100)}
 
@@ -125,7 +134,7 @@ def validate(form, required=()):
 @app.get("/")
 def index_page():
     return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS), fields=FIELDS,
-                           required=REQUIRED)
+                           required=REQUIRED, types=TYPES, colors=COLORS)
 
 
 @app.get("/api/dang-nguoi")
@@ -140,8 +149,24 @@ def read_customer():
     """Đọc thông tin khách từ form: (vector số đo, mẫu đã thích, dịp, nhãn dáng người)."""
     h, w, b, wa, hp = (num(k) for k in ("height", "weight", "bust", "waist", "hip"))
     liked_ids = [int(x) for x in request.form.getlist("liked") if x.isdigit() and int(x) in index][:5]
-    occ = [o for o in request.form.getlist("dip") if o in OCCASIONS]
-    return user_vector(model, ck, h, w, b, wa, hp), liked_ids, occ, body_profile(h, w, b, wa, hp)
+    prefs = {"dip": [o for o in request.form.getlist("dip") if o in OCCASIONS],
+             "loai": [t for t in request.form.getlist("loai") if t in TYPES],
+             "mau": [c for c in request.form.getlist("mau") if c in COLORS]}
+    return user_vector(model, ck, h, w, b, wa, hp), liked_ids, prefs, body_profile(h, w, b, wa, hp)
+
+
+def candidates(prefs, exclude):
+    """Mẫu thỏa dịp + loại + màu khách chọn. Không còn mẫu nào thì nới dần: bỏ màu, rồi loại, rồi dịp."""
+    def ok(p, keys):
+        return all(not prefs[k] or set(prefs[k]) & set(
+            {"dip": occ_tags(p), "loai": [items.loc[p, "type"]], "mau": color_tags(p)}[k]) for k in keys)
+    names = {"mau": "màu", "loai": "loại trang phục", "dip": "dịp mặc"}
+    for keys, dropped in ((("dip", "loai", "mau"), []), (("dip", "loai"), ["mau"]), (("dip",), ["mau", "loai"]), ((), ["mau", "loai", "dip"])):
+        c = [p for p in MAINS if p not in exclude and ok(p, keys)]
+        if c:
+            dropped = [names[k] for k in dropped if prefs[k]]
+            return c, (f"Không có mẫu khớp đủ mọi lựa chọn, đã bỏ bớt điều kiện {', '.join(dropped)}." if dropped else "")
+    return MAINS, ""
 
 
 def outfit_set(pid, liked_ids, xu):
@@ -155,9 +180,9 @@ def api_recommend():
     errors = validate(request.form, REQUIRED)
     if errors:
         return jsonify(errors=errors), 400
-    xu, liked_ids, occ, prof = read_customer()
+    xu, liked_ids, prefs, prof = read_customer()
     prob = probs_for(model, {index[i] for i in liked_ids}, ck["n_items"], xu=xu)
-    cands = [p for p in MAINS if p not in liked_ids and (not occ or set(occ_tags(p)) & set(occ))] or MAINS
+    cands, relaxed = candidates(prefs, set(liked_ids))
     results = []
     for pid in sorted(cands, key=lambda p: -prob[index[p]])[:TOP_K]:
         c = card(pid, prob[index[pid]])
@@ -166,7 +191,8 @@ def api_recommend():
     results[0]["outfit"] = outfit_set(results[0]["id"], liked_ids, xu)      # set phối cho mẫu phù hợp nhất
     popular = [card(p) for p in sorted(cands, key=lambda p: -pop[index[p]])[:TOP_K]]
     bmi = None if np.isnan(prof["bmi"]) else round(prof["bmi"], 1)
-    return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof), bmi=bmi, occ=occ,
+    return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof), bmi=bmi,
+                   occ=prefs["dip"], loai=prefs["loai"], mau=prefs["mau"], relaxed=relaxed,
                    has_rounds=all(num(k) for k in ("bust", "waist", "hip")),
                    n_liked=len(liked_ids), results=results, popular=popular)
 

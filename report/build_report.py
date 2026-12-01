@@ -194,7 +194,25 @@ def field(paragraph, instr, placeholder=""):
 
 
 def page_break(doc):
-    doc.add_paragraph().add_run().add_break(WD_BREAK.PAGE)
+    """Đánh dấu: đoạn tiếp theo bắt đầu trang mới (xử lý ở fix_page_breaks, tránh sinh trang trắng)."""
+    p = doc.add_paragraph()
+    p.add_run().add_break(WD_BREAK.PAGE)
+
+
+def fix_page_breaks(doc):
+    """Đoạn ngắt trang rơi đúng cuối trang sẽ đẩy ra một trang trắng. Thay bằng 'page break before'
+    trên đoạn ngay sau nó."""
+    body = doc.element.body
+    paras = doc.paragraphs
+    for k, p in enumerate(paras[:-1]):
+        if p.text == "" and any(br.get(qn("w:type")) == "page" for br in p._p.iter(qn("w:br"))):
+            paras[k + 1].paragraph_format.page_break_before = True
+            prev = p._p.getprevious()                      # bỏ cả đoạn trống ngay trước (vd. khoảng cách sau bảng)
+            body.remove(p._p)
+            while prev is not None and prev.tag == qn("w:p") and not "".join(prev.itertext()).strip()                     and not list(prev.iter(qn("w:drawing"))):
+                nxt = prev.getprevious()
+                body.remove(prev)
+                prev = nxt
 
 
 def fmt(x, d=4):
@@ -484,8 +502,8 @@ def chapter3(doc, R):
     para(doc, "Khách vào website cho thuê trang phục nhập số đo, chọn dịp mặc và (nếu muốn) vài mẫu yêu thích. Hệ thống "
               "gợi ý những trang phục phù hợp nhất và cách phối với phụ kiện.")
     bullets(doc, [
-        "**Input**: lịch sử thuê của các khách; với khách đang dùng web: chiều cao, cân nặng, 3 vòng, dịp mặc, tối đa 5 "
-        "mẫu yêu thích.",
+        "**Input**: lịch sử thuê của các khách; với khách đang dùng web: chiều cao, cân nặng, 3 vòng, dịp mặc, loại "
+        "trang phục, màu yêu thích, tối đa 5 mẫu yêu thích.",
         "**Output**: danh sách trang phục xếp theo xác suất phù hợp; mẫu phù hợp nhất kèm bộ phối (trang phục + 2 phụ "
         "kiện).",
     ])
@@ -532,8 +550,9 @@ def chapter3(doc, R):
     results_section(doc, R)
 
     doc.add_heading("3.5. Web demo", 2)
-    para(doc, "Trang hai cột. Cột trái: số đo (hiện ngay dáng người suy ra) và dịp mặc. Cột phải: (1) lưới mẫu lọc theo "
-              "dịp để khách chọn tối đa 5 mẫu thích; (2) **lookbook**: mẫu phù hợp nhất hiện ảnh lớn với điểm phù hợp, "
+    para(doc, "Trang hai cột. Cột trái: số đo (hiện ngay dáng người suy ra) và sở thích: dịp mặc, loại trang phục (áo "
+              "dài, váy tiệc), màu yêu thích. Sở thích dùng để lọc ứng viên, thứ tự vẫn do mô hình xếp. Cột phải: (1) "
+              "lưới mẫu (lọc theo sở thích, chia trang) để khách chọn tối đa 5 mẫu thích; (2) **lookbook**: mẫu phù hợp nhất hiện ảnh lớn với điểm phù hợp, "
               "lý do và **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện, tổng giá); các mẫu khác xếp bên dưới, bấm vào "
               "mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Kết quả tự cập nhật khi khách đổi thông tin. Dữ "
               "liệu nhập được kiểm tra (bắt buộc nhập chiều cao, cân nặng mới xem được lookbook; tên chỉ gồm chữ cái; chiều cao 130–200 cm, cân nặng 30–150 kg, 3 vòng trong "
@@ -625,6 +644,8 @@ def results_section(doc, R):
     )):
         g = res[res.group == group] if res is not None else None
         if g is None or g.empty:
+            if n == 0:
+                para(doc, "[Chưa có kết quả ablation - chạy run_experiments.py rồi sinh lại báo cáo]", italic=True)
             continue
         rows = [[r["name"].split("_")[-1].lstrip("Ldneg"), fmt(r["test_HR@10"]), fmt(r["test_NDCG@10"])]
                 for _, r in g.iterrows()]
@@ -833,6 +854,7 @@ def main():
     chapter3(doc, R)
     conclusion(doc)
     references(doc)
+    fix_page_breaks(doc)
     footer_page_numbers(doc)
     doc.save(a.out)
     missing = [k for k in ("stats", "tuned", "summary", "results") if R[k] is None]
