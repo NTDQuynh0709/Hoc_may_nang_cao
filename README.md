@@ -1,6 +1,8 @@
-# Gợi ý trang phục cá nhân hóa bằng Neural Collaborative Filtering
+# Gợi ý trang phục cá nhân hóa bằng mạng nơ-ron MLP
 
-Đề tài môn **Học máy nâng cao**: *Nghiên cứu và ứng dụng mô hình Neural Collaborative Filtering (NCF) trong hệ thống gợi ý trang phục cá nhân hóa.*
+Đề tài môn **Học máy nâng cao**: *Xây dựng hệ thống gợi ý trang phục cá nhân hóa bằng mạng nơ-ron perceptron nhiều lớp (MLP) kết hợp số đo cơ thể.*
+
+Thuật toán chính là **perceptron và mạng MLP huấn luyện bằng lan truyền ngược** (đã học), tổ chức theo mô hình Neural Collaborative Filtering (NCF, He et al. 2017).
 
 Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ website CostumeHub để làm demo, không ghi gì vào CostumeHub.
 

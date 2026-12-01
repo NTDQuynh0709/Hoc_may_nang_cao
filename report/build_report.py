@@ -313,8 +313,7 @@ def cover(doc):
     center(doc, "BÁO CÁO CHUYÊN ĐỀ HỌC PHẦN", 18, bold=True, after=4)
     center(doc, "HỌC MÁY NÂNG CAO", 18, bold=True)
     doc.add_paragraph()
-    center(doc, "ĐỀ TÀI: NGHIÊN CỨU VÀ ỨNG DỤNG MÔ HÌNH NEURAL COLLABORATIVE FILTERING "
-                "TRONG HỆ THỐNG GỢI Ý TRANG PHỤC CÁ NHÂN HÓA", 16, bold=True)
+    center(doc, "ĐỀ TÀI: XÂY DỰNG HỆ THỐNG GỢI Ý TRANG PHỤC CÁ NHÂN HÓA BẰNG MẠNG NƠ-RON PERCEPTRON NHIỀU LỚP (MLP) KẾT HỢP SỐ ĐO CƠ THỂ", 16, bold=True)
     for _ in range(4):
         doc.add_paragraph()
     t = doc.add_table(rows=0, cols=2)
@@ -364,24 +363,24 @@ def preface(doc):
     para(doc, "**Lý do chọn đề tài**", indent=False)
     para(doc, "Các website cho thuê trang phục thường hiển thị cùng một danh sách sản phẩm cho mọi khách, trong khi mỗi "
               "người có gu, dịp mặc và vóc dáng khác nhau. Hệ thống gợi ý cá nhân hóa giúp khách tìm được trang phục "
-              "phù hợp nhanh hơn. Mô hình **Neural Collaborative Filtering (NCF)** (He và cộng sự, 2017) dùng mạng "
-              "nơ-ron để học sở thích của khách từ lịch sử thuê, thay cho tích vô hướng tuyến tính của phân rã ma trận. "
-              "Vì vậy nhóm em chọn đề tài: \"Nghiên cứu và ứng dụng mô hình Neural Collaborative Filtering trong hệ thống gợi "
-              "ý trang phục cá nhân hóa\".")
-    para(doc, "Trong đề tài, nhóm em cài đặt họ mô hình NCF, mở rộng thêm số đo cơ thể của khách, đánh giá trên bộ dữ liệu "
+              "phù hợp nhanh hơn. Nhóm em áp dụng kiến thức về **perceptron và mạng nơ-ron nhiều lớp (MLP)** đã học: dùng "
+              "MLP huấn luyện bằng lan truyền ngược để học sở thích của khách từ lịch sử thuê và số đo cơ thể, theo cách "
+              "tổ chức của mô hình Neural Collaborative Filtering (He và cộng sự, 2017). Vì vậy nhóm em chọn đề tài: "
+              "\"Xây dựng hệ thống gợi ý trang phục cá nhân hóa bằng mạng nơ-ron perceptron nhiều lớp (MLP) kết hợp số đo cơ thể\".")
+    para(doc, "Trong đề tài, nhóm em cài đặt các mô hình perceptron (GMF), MLP và mô hình ghép NeuMF, mở rộng thêm số đo cơ thể của khách, đánh giá trên bộ dữ liệu "
               "thuê trang phục thật Rent the Runway, và xây dựng web demo gợi ý trang phục kèm cách phối đồ trên sản "
               "phẩm của website CostumeHub.")
     para(doc, "**Cấu trúc báo cáo** gồm các chương:", indent=False)
     bullets(doc, [
-        "Chương 1: Giới thiệu về hệ gợi ý và mô hình Neural Collaborative Filtering.",
-        "Chương 2: Cơ sở toán học sử dụng trong NCF.",
-        "Chương 3: Ứng dụng NCF gợi ý trang phục cá nhân hóa.",
+        "Chương 1: Giới thiệu về hệ gợi ý và mạng nơ-ron MLP.",
+        "Chương 2: Cơ sở toán học của mạng MLP trong hệ gợi ý.",
+        "Chương 3: Ứng dụng MLP gợi ý trang phục cá nhân hóa.",
     ])
     page_break(doc)
 
 
 def chapter1(doc, fig_arch):
-    doc.add_heading("CHƯƠNG 1: GIỚI THIỆU VỀ HỆ GỢI Ý VÀ MÔ HÌNH NEURAL COLLABORATIVE FILTERING", 1)
+    doc.add_heading("CHƯƠNG 1: GIỚI THIỆU VỀ HỆ GỢI Ý VÀ MẠNG NƠ-RON MLP", 1)
     doc.add_heading("1.1. Hệ gợi ý và lọc cộng tác", 2)
     para(doc, "Hệ gợi ý (recommender system) học sở thích của từng người dùng để đề xuất những sản phẩm họ có khả năng "
               "quan tâm nhất. **Lọc cộng tác** dựa trên giả thuyết: những khách có lịch sử giống nhau sẽ có sở thích "
@@ -390,7 +389,7 @@ def chapter1(doc, fig_arch):
               "nghĩa là chưa quan sát, không hẳn là không thích. Bài toán trở thành phân loại nhị phân trên cặp (khách, "
               "trang phục): ước lượng xác suất ŷ_ui khách u thuê trang phục i, rồi gợi ý K mẫu có ŷ_ui cao nhất.")
 
-    doc.add_heading("1.2. Mô hình Neural Collaborative Filtering", 2)
+    doc.add_heading("1.2. Mạng nơ-ron cho bài toán gợi ý (mô hình NCF)", 2)
     para(doc, "Mỗi khách và mỗi trang phục được biểu diễn bằng một vector **embedding** học được. NCF gồm ba mô hình:")
     bullets(doc, [
         "**GMF** (Generalized Matrix Factorization): nhân từng phần tử hai embedding rồi đưa qua một nơ-ron sigmoid. "
@@ -441,6 +440,15 @@ def chapter1(doc, fig_arch):
         "Gợi ý phim, nhạc, bài viết dựa trên lịch sử xem / nghe.",
         "Gợi ý sản phẩm đi kèm (phối đồ, mua kèm).",
     ])
+    doc.add_heading("1.7. Liên hệ với kiến thức môn học", 2)
+    para(doc, "Các thành phần của hệ thống đều là thuật toán đã học trong môn; NCF là cách ghép chúng cho bài toán gợi ý.")
+    table(doc, ["Kiến thức đã học", "Trong dự án"], [
+        ["Học có giám sát, hàm mất mát (Bài 1)", "Mỗi cặp (khách, trang phục) có nhãn 1 = đã thuê, 0 = chưa; học bằng cách giảm loss"],
+        ["Nơ-ron, perceptron (Bài 2)", "GMF là một nơ-ron sigmoid trên tích hai vector khách và trang phục"],
+        ["Perceptron không giải được XOR (Bài 3)", "Perceptron chỉ học quan hệ tuyến tính, nên cần thêm MLP có tầng ẩn"],
+        ["MLP, ReLU, sigmoid, cross-entropy, lan truyền ngược (Bài 4)", "Nhánh MLP 4 tầng ẩn ReLU, đầu ra sigmoid, loss BCE, lan truyền ngược"],
+        ["Mini-batch, early stopping, overfitting (Bài 4)", "Batch 256, dừng sớm theo validation, điều chuẩn L2"],
+    ], widths=[6.5, 9.5], caption="Bảng 1.1: Thuật toán đã học được dùng trong dự án")
     page_break(doc)
 
 
@@ -450,13 +458,13 @@ def simple(doc, text):
 
 
 def chapter2(doc):
-    doc.add_heading("CHƯƠNG 2: CƠ SỞ TOÁN HỌC SỬ DỤNG TRONG NCF", 1)
+    doc.add_heading("CHƯƠNG 2: CƠ SỞ TOÁN HỌC CỦA MẠNG MLP TRONG HỆ GỢI Ý", 1)
     doc.add_heading("2.1. Biểu diễn khách và trang phục bằng vector", 2)
     para(doc, "Mỗi khách u được biểu diễn bằng một vector số p_u, mỗi trang phục i bằng một vector q_i (gọi là "
               "**embedding**, mỗi vector khoảng 16–32 số). Ban đầu các số này ngẫu nhiên; qua huấn luyện, khách có gu "
               "giống nhau sẽ có vector gần nhau, trang phục hay được thuê cùng nhau cũng vậy.")
 
-    doc.add_heading("2.2. Ba mô hình của NCF", 2)
+    doc.add_heading("2.2. Perceptron, MLP và mô hình ghép", 2)
     para(doc, "**GMF**:", indent=False)
     equation(doc, "ŷ_ui = σ( hᵀ (p_u ⊙ q_i) )", "2.1")
     simple(doc, "nhân từng cặp số của vector khách và vector trang phục, cộng có trọng số, rồi đưa qua hàm sigmoid σ để "
@@ -519,7 +527,7 @@ def chapter2(doc):
 def chapter3(doc, R):
     st = R["stats"] or {}
     after = st.get("sau_khi_loc", {})
-    doc.add_heading("CHƯƠNG 3: ỨNG DỤNG NCF GỢI Ý TRANG PHỤC CÁ NHÂN HÓA", 1)
+    doc.add_heading("CHƯƠNG 3: ỨNG DỤNG MLP GỢI Ý TRANG PHỤC CÁ NHÂN HÓA", 1)
     doc.add_heading("3.1. Mô tả bài toán", 2)
     para(doc, "Khách vào website cho thuê trang phục nhập số đo, chọn dịp mặc và (nếu muốn) vài mẫu yêu thích. Hệ thống "
               "gợi ý những trang phục phù hợp nhất và cách phối với phụ kiện.")
@@ -666,8 +674,8 @@ def results_section(doc, R):
 
 def conclusion(doc):
     doc.add_heading("KẾT LUẬN", 1)
-    para(doc, "Đề tài đã cài đặt đầy đủ họ mô hình Neural Collaborative Filtering (GMF, MLP, NeuMF, NeuMF có "
-              "pre-training) và mở rộng thêm số đo cơ thể của khách; đánh giá công bằng trên dữ liệu thuê thật Rent the "
+    para(doc, "Đề tài đã xây dựng hệ thống gợi ý trang phục bằng perceptron và mạng MLP theo cách tổ chức của Neural "
+              "Collaborative Filtering (GMF, MLP, NeuMF, NeuMF có pre-training) và mở rộng thêm số đo cơ thể của khách; đánh giá công bằng trên dữ liệu thuê thật Rent the "
               "Runway (dò siêu tham số riêng, 3 seed, hai cách đánh giá); giải quyết khách mới bằng fold-in kết hợp số "
               "đo; gợi ý phụ kiện phối cùng; và xây dựng web demo trên sản phẩm của CostumeHub.")
     para(doc, "Hạn chế: quy luật số đo - gu trong dữ liệu demo là giả định; mẫu mới thêm vào phải train lại; chưa dùng "
