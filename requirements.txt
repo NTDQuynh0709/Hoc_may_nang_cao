@@ -1,0 +1,8 @@
+# PyTorch bản CPU (nhẹ hơn):  pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+numpy>=1.26
+pandas>=2.1
+matplotlib>=3.8
+# chỉ cần khi kết nối trực tiếp CSDL (không qua Docker)
+sqlalchemy>=2.0
+psycopg2-binary>=2.9

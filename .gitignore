@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# dữ liệu tải về và kết quả train (lớn, tự sinh lại được)
+data/*
+!data/.gitkeep
+runs/*
+!runs/.gitkeep
+
+.env
