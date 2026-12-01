@@ -444,54 +444,75 @@ def chapter1(doc, fig_arch):
     page_break(doc)
 
 
+def simple(doc, text):
+    """Dòng 'Hiểu đơn giản' ngay dưới công thức."""
+    para(doc, f"**→ Hiểu đơn giản:** {text}", indent=False)
+
+
 def chapter2(doc):
     doc.add_heading("CHƯƠNG 2: CƠ SỞ TOÁN HỌC SỬ DỤNG TRONG NCF", 1)
-    doc.add_heading("2.1. Embedding", 2)
-    para(doc, "Embedding của khách u là vector p_u ∈ ℝᵏ. Về bản chất nó là một lớp tuyến tính z = Wᵀx nhân với vector "
-              "one-hot x của khách: phép nhân chọn ra đúng một cột của W. Các vector này được học cùng mô hình.")
-    doc.add_heading("2.2. Công thức của các mô hình", 2)
-    para(doc, "GMF (⊙ là tích từng phần tử, σ là hàm sigmoid):", indent=False)
+    doc.add_heading("2.1. Biểu diễn khách và trang phục bằng vector", 2)
+    para(doc, "Mỗi khách u được biểu diễn bằng một vector số p_u, mỗi trang phục i bằng một vector q_i (gọi là "
+              "**embedding**, mỗi vector khoảng 16–32 số). Ban đầu các số này ngẫu nhiên; qua huấn luyện, khách có gu "
+              "giống nhau sẽ có vector gần nhau, trang phục hay được thuê cùng nhau cũng vậy.")
+
+    doc.add_heading("2.2. Ba mô hình của NCF", 2)
+    para(doc, "**GMF**:", indent=False)
     equation(doc, "ŷ_ui = σ( hᵀ (p_u ⊙ q_i) )", "2.1")
-    para(doc, "MLP:", indent=False)
-    equation(doc, "z₀ = [p'_u ; q'_i],   zₗ = ReLU(Wₗ zₗ₋₁ + bₗ),   ŷ_ui = σ(hᵀ z_L)", "2.2")
-    para(doc, "NeuMF:", indent=False)
-    equation(doc, "ŷ_ui = σ( hᵀ [ p_u ⊙ q_i ;  z_L ] )", "2.3")
-    para(doc, "Mở rộng số đo: nối thêm đặc trưng khách x_u (số đo chuẩn hóa z-score, nhãn dáng người qua embedding 4 "
-              "chiều) và đặc trưng trang phục x_i vào đầu vào MLP:", indent=False)
-    equation(doc, "z₀ = [ p'_u ; q'_i ; x_u ; x_i ],    chuẩn hóa z-score:  x' = (x − μ) / σ", "2.4")
+    simple(doc, "nhân từng cặp số của vector khách và vector trang phục, cộng có trọng số, rồi đưa qua hàm sigmoid σ để "
+                "ra xác suất ŷ_ui (khách u thuê trang phục i). Đây là một perceptron đơn.")
+    para(doc, "**MLP**:", indent=False)
+    equation(doc, "z₀ = [p_u ; q_i],    zₗ = ReLU(Wₗ zₗ₋₁ + bₗ),    ŷ_ui = σ(hᵀ z_L)", "2.2")
+    simple(doc, "nối hai vector lại rồi cho đi qua 4 tầng ẩn (64 → 32 → 16 → 8 nơ-ron, hàm ReLU). Các tầng ẩn giúp mô "
+                "hình học được quan hệ phức tạp, phi tuyến mà GMF không học được.")
+    para(doc, "**NeuMF**:", indent=False)
+    equation(doc, "ŷ_ui = σ( hᵀ [ kết quả GMF ; kết quả MLP ] )", "2.3")
+    simple(doc, "chạy cả GMF và MLP rồi ghép kết quả, tận dụng ưu điểm của cả hai.")
+    para(doc, "**Mở rộng của đề tài**: đưa thêm số đo cơ thể của khách (chiều cao, cân nặng, 3 vòng, dáng người) và "
+              "loại trang phục vào đầu vào của MLP. Số đo được chuẩn hóa về cùng thang (trừ trung bình, chia độ lệch "
+              "chuẩn) để không số nào lấn át số nào.")
+
     doc.add_heading("2.3. Hàm kích hoạt", 2)
-    equation(doc, "ReLU(z) = max(0, z),        σ(z) = 1 / (1 + e⁻ᶻ)", "2.5")
-    para(doc, "ReLU dùng cho tầng ẩn; sigmoid ở tầng ra để được xác suất trong (0, 1).")
-    doc.add_heading("2.4. Hàm mất mát binary cross-entropy", 2)
-    equation(doc, "L = −(1/N) Σ [ y log ŷ + (1 − y) log(1 − ŷ) ]", "2.6")
-    para(doc, "Mẫu dương (y = 1) là trang phục khách đã thuê; mẫu âm (y = 0) lấy ngẫu nhiên 4 trang phục khách chưa thuê "
-              "cho mỗi mẫu dương (negative sampling).")
-    doc.add_heading("2.5. Lan truyền ngược và tối ưu Adam", 2)
-    para(doc, "Gradient của L theo mọi tham số được tính bằng lan truyền ngược (quy tắc chuỗi). Với sigmoid kết hợp BCE, "
-              "gradient tại đầu ra có dạng đơn giản ∂L/∂z = ŷ − y. Tham số được cập nhật bằng Adam:")
-    equation(doc, "m ← β₁m + (1−β₁)g,   v ← β₂v + (1−β₂)g²,   θ ← θ − η · m̂ / (√v̂ + ε)", "2.7")
-    para(doc, "Chống overfitting bằng điều chuẩn L2 và early stopping theo validation. Với embedding, L2 chỉ phạt các "
-              "dòng có trong mini-batch (cộng λ·‖e‖² vào loss); các tầng Linear dùng weight decay của Adam. Lý do: "
-              "weight decay của Adam cộng λθ vào gradient của mọi dòng embedding ở mỗi bước, và vì Adam chuẩn hóa độ "
-              "lớn bước, các dòng không có trong batch bị kéo về 0 khoảng lr mỗi bước dù λ rất nhỏ (mục 3.6).")
-    equation(doc, "L = L_BCE + λ · (1/B) Σ_batch ( ‖p_u‖² + ‖q_i‖² )", "2.8")
-    doc.add_heading("2.6. Fold-in cho khách mới", 2)
-    equation(doc, "(p_new, p'_new) = argmin  L_BCE(mẫu chọn = 1, mẫu ngẫu nhiên = 0) + λ‖p − p̄‖²", "2.9")
-    para(doc, "Chỉ hai vector của khách mới được cập nhật (150 bước Adam), mọi tham số khác giữ nguyên; p̄ là vector "
-              "trung bình của mọi khách.")
-    doc.add_heading("2.7. Độ đo đánh giá", 2)
-    para(doc, "Gọi r_u là hạng của trang phục thật trong danh sách gợi ý của khách u (0 = đứng đầu):")
-    equation(doc, "HR@K = (1/|U|) Σ_u 𝟙[r_u < K],        NDCG@K = (1/|U|) Σ_u 𝟙[r_u < K] / log₂(r_u + 2)", "2.10")
-    para(doc, "HR@10 là tỉ lệ khách có mẫu thật trong top 10; NDCG@10 thưởng thêm khi mẫu thật đứng cao. Đánh giá theo "
-              "hai cách: sampled (mẫu thật + 99 mẫu âm ngẫu nhiên, như bài báo gốc) và full-ranking (xếp giữa toàn bộ "
-              "trang phục khách chưa thuê).")
-    doc.add_heading("2.8. Suy ra dáng người từ số đo", 2)
     bullets(doc, [
-        "Vóc dáng theo chiều cao: nhỏ nhắn (< 155 cm), trung bình (155–165 cm), cao (≥ 165 cm).",
-        "Thể trạng theo BMI = cân nặng / chiều cao² (chuẩn châu Á): mảnh mai (< 18,5), cân đối (18,5–23), đầy đặn (≥ 23).",
-        "Dáng 3 vòng: hông − ngực > 5 cm → quả lê; ngực − hông > 5 cm → tam giác ngược; eo / trung bình(ngực, hông) "
-        "≤ 0,75 → đồng hồ cát; ≥ 0,85 → quả táo; còn lại → chữ nhật.",
+        "**ReLU(z) = max(0, z)**: giữ số dương, đổi số âm thành 0. Dùng ở các tầng ẩn.",
+        "**σ(z) = 1 / (1 + e⁻ᶻ)**: biến một số bất kỳ thành xác suất từ 0 đến 1. Dùng ở đầu ra.",
     ])
+
+    doc.add_heading("2.4. Hàm mất mát", 2)
+    equation(doc, "L = −[ y·log ŷ + (1 − y)·log(1 − ŷ) ]", "2.4")
+    simple(doc, "y = 1 nếu khách đã thuê mẫu đó, y = 0 nếu chưa. Mô hình đoán đúng và tự tin thì L nhỏ, đoán sai thì L "
+                "lớn. Vì chỉ biết mẫu khách đã thuê, nhóm lấy ngẫu nhiên 4 mẫu khách chưa thuê làm ví dụ y = 0 cho mỗi "
+                "lượt thuê (lấy mẫu âm).")
+
+    doc.add_heading("2.5. Huấn luyện bằng lan truyền ngược", 2)
+    bullets(doc, [
+        "Mỗi lần lấy 256 ví dụ (mini-batch), tính ŷ, tính loss L.",
+        "**Lan truyền ngược** tính xem mỗi tham số cần tăng hay giảm bao nhiêu để L nhỏ đi.",
+        "Cập nhật tham số bằng thuật toán **Adam** (một dạng gradient descent tự điều chỉnh bước đi).",
+        "Chống học thuộc (overfitting) bằng **điều chuẩn L2** (phạt các vector quá lớn) và **early stopping** (dừng khi "
+        "kết quả trên tập validation không tốt lên nữa).",
+    ])
+
+    doc.add_heading("2.6. Gợi ý cho khách mới (fold-in)", 2)
+    para(doc, "Khách mới chưa có vector p_u. Nhóm **giữ nguyên toàn bộ mô hình đã train** và chỉ học vector của khách "
+              "mới, bằng đúng cách huấn luyện ở mục 2.5: các mẫu khách chọn coi là y = 1, vài mẫu ngẫu nhiên là y = 0. "
+              "Việc này mất khoảng nửa giây. Nếu khách chưa chọn mẫu nào, mô hình vẫn gợi ý được nhờ số đo cơ thể.")
+    para(doc, "**Phối đồ**: coi như khách đã chọn món chính, học lại vector khách, rồi chỉ xếp hạng các phụ kiện và lấy "
+              "2 món đầu.")
+
+    doc.add_heading("2.7. Đo chất lượng gợi ý", 2)
+    equation(doc, "HR@10 = số khách có mẫu thật nằm trong 10 gợi ý / tổng số khách", "2.5")
+    simple(doc, "tỉ lệ khách được gợi ý trúng. Nhóm còn dùng NDCG@10, cùng ý nghĩa nhưng cho điểm cao hơn khi mẫu "
+                "đúng đứng ở vị trí đầu danh sách.")
+
+    doc.add_heading("2.8. Suy ra dáng người từ số đo", 2)
+    table(doc, ["Nhãn", "Cách tính", "Các mức"], [
+        ["Vóc dáng", "Chiều cao", "Nhỏ nhắn (< 155 cm), trung bình (155–165 cm), cao (≥ 165 cm)"],
+        ["Thể trạng", "BMI = cân nặng / chiều cao² (chuẩn châu Á)", "Mảnh mai (< 18,5), cân đối (18,5–23), đầy đặn (≥ 23)"],
+        ["Dáng 3 vòng", "So sánh vòng ngực, eo, hông",
+         "Quả lê (hông lớn hơn ngực > 5 cm), tam giác ngược (ngực lớn hơn hông > 5 cm), đồng hồ cát (eo nhỏ rõ rệt), "
+         "quả táo (eo gần bằng ngực, hông), chữ nhật (còn lại)"],
+    ], widths=[3, 5, 8], caption="Bảng 2.1: Quy tắc suy ra dáng người")
     page_break(doc)
 
 
