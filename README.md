@@ -114,7 +114,9 @@ Trên web, 3 bước:
 2. **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
 3. **Mẫu thích**: chọn tối đa 5 trong 8 mẫu theo dịp (không bắt buộc).
 
-Kết quả: 8 mẫu kèm % phù hợp và lý do, phụ kiện phối cùng cho 4 mẫu đầu, phần so sánh với gợi ý phổ biến. Đổi số đo thì gợi ý đổi theo, kể cả khi chưa chọn mẫu nào.
+Kết quả: 8 mẫu kèm % phù hợp; bấm vào ảnh để xem ảnh lớn, lý do gợi ý và phụ kiện phối cùng (4 mẫu đầu); cuối trang có phần so sánh với gợi ý phổ biến. Đổi số đo thì gợi ý đổi theo, kể cả khi chưa chọn mẫu nào.
+
+Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô, máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
 
 Đánh giá fold-in: `python src/foldin.py --eval`
 

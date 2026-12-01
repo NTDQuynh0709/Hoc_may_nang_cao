@@ -1,15 +1,17 @@
 {% extends "base.html" %}
 {% block body %}
 <form method="post" action="/goi-y">
+  {% if errors %}<div class="error">Vui lòng sửa các ô được đánh dấu đỏ bên dưới.</div>{% endif %}
   <section class="step">
-    <h2><span class="num">1</span> Số đo của bạn <span class="hint">· càng đủ, gợi ý càng chuẩn</span></h2>
+    <h2><span class="num">1</span> Số đo của bạn <span class="hint">· trang phục nữ · càng đủ số đo, gợi ý càng chuẩn</span></h2>
     <div class="fields">
-      <label>Tên<input name="name" placeholder="Ví dụ: Linh"></label>
-      <label>Chiều cao (cm)<input name="height" type="number" step="0.1" placeholder="158"></label>
-      <label>Cân nặng (kg)<input name="weight" type="number" step="0.1" placeholder="50"></label>
-      <label>Vòng 1 – ngực (cm)<input name="bust" type="number" placeholder="84"></label>
-      <label>Vòng 2 – eo (cm)<input name="waist" type="number" placeholder="66"></label>
-      <label>Vòng 3 – hông (cm)<input name="hip" type="number" placeholder="90"></label>
+      <label>Tên<input name="name" value="{{ form.name or '' }}" placeholder="Ví dụ: Linh" maxlength="40"
+        class="{{ 'bad' if errors.name }}"><small class="err">{{ errors.name or '' }}</small></label>
+      {% for key, label, ph, lo, hi in fields %}
+      <label>{{ label }}<input name="{{ key }}" inputmode="decimal" value="{{ form[key] or '' }}" placeholder="{{ ph }}"
+        data-min="{{ lo }}" data-max="{{ hi }}" data-label="{{ label.split(' (')[0] }}" data-unit="{{ label.split('(')[-1].rstrip(')') }}"
+        class="{{ 'bad' if errors[key] }}"><small class="err">{{ errors[key] or '' }}</small></label>
+      {% endfor %}
     </div>
     <div class="badges" id="body"><span class="muted">Nhập số đo để xem dáng người của bạn</span></div>
   </section>
@@ -22,13 +24,16 @@
   </section>
 
   <section class="step">
-    <h2><span class="num">3</span> Chọn vài mẫu bạn thích <span class="hint">· không bắt buộc, tối đa 5</span></h2>
+    <h2><span class="num">3</span> Chọn vài mẫu bạn thích <span class="hint">· không bắt buộc, tối đa 5 · bấm biểu tượng kính lúp để xem ảnh lớn</span></h2>
     <div class="grid" id="grid">
       {% for p in products %}
       <label class="item" data-occ="{{ p.occ|join('|') }}">
         <input type="checkbox" name="liked" value="{{ p.id }}"><span class="tick"></span>
-        <img src="{{ p.image }}" alt="" loading="lazy">
+        <button type="button" class="zoom" title="Xem ảnh lớn" data-open><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+        <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
         <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
+        <template class="detail"><img class="big" src="{{ p.image }}" alt=""><div class="info"><h3>{{ p.name }}</h3>
+          <p class="muted">{{ p.type }} · {{ p.price }}/ngày</p><p class="muted">Dịp: {{ p.occ|join(', ') or 'nhiều dịp' }}</p></div></template>
       </label>
       {% endfor %}
     </div>
@@ -39,6 +44,29 @@
 </form>
 
 <script>
+  // Kiểm tra từng ô, hiện lỗi ngay dưới ô (máy chủ kiểm tra lại lần nữa)
+  function check(inp) {
+    const v = inp.value.trim().replace(',', '.');
+    let msg = '';
+    if (inp.name === 'name') {
+      if (/\d/.test(v)) msg = 'Tên không được chứa chữ số.';
+      else if (v && !/^[\p{L} ]+$/u.test(v)) msg = 'Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt.';
+    } else if (v) {
+      const n = Number(v), d = inp.dataset;
+      if (!/^\d+(\.\d+)?$/.test(v)) msg = `${d.label} phải là số, không chứa chữ.`;
+      else if (n < +d.min || n > +d.max) msg = `${d.label} phải từ ${d.min} đến ${d.max} ${d.unit}.`;
+    }
+    inp.classList.toggle('bad', !!msg);
+    inp.nextElementSibling.textContent = msg;
+    return !msg;
+  }
+  const inputs = [...document.querySelectorAll('.fields input')];
+  inputs.forEach(i => i.addEventListener('input', () => check(i)));
+  document.forms[0].addEventListener('submit', e => {
+    const bad = inputs.filter(i => !check(i));
+    if (bad.length) { e.preventDefault(); bad[0].focus(); }
+  });
+
   // Bước 1: dáng người tính ở máy chủ (cùng quy tắc với mô hình)
   const f = document.forms[0], box = document.getElementById('body');
   const keys = { height: 'h', weight: 'w', bust: 'b', waist: 'wa', hip: 'hp' };
@@ -47,7 +75,7 @@
     if (!(e.target.name in keys)) return;
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      const q = new URLSearchParams(Object.entries(keys).map(([k, v]) => [v, f[k].value]));
+      const q = new URLSearchParams(Object.entries(keys).map(([k, v]) => [v, f[k].classList.contains('bad') ? '' : f[k].value]));
       const r = await (await fetch('/api/dang-nguoi?' + q)).json();
       box.innerHTML = r.labels.length
         ? r.labels.map(l => `<span class="badge">${l}</span>`).join('') + (r.bmi ? `<span class="muted">BMI ${r.bmi}</span>` : '')

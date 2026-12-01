@@ -33,6 +33,12 @@ OCCASIONS = {                                   # nhãn hiển thị -> biểu t
     "Dạ tiệc, sự kiện": r"dạ tiệc|sự kiện", "Chụp ảnh, du lịch": r"chụp ảnh|du lịch",
 }
 
+# ô số đo: (tên, nhãn, ví dụ, nhỏ nhất, lớn nhất) — dùng chung cho kiểm tra ở trình duyệt và máy chủ
+FIELDS = [("height", "Chiều cao (cm)", 158, 130, 200), ("weight", "Cân nặng (kg)", 50, 30, 150),
+          ("bust", "Vòng 1 – ngực (cm)", 84, 60, 150), ("waist", "Vòng 2 – eo (cm)", 66, 45, 130),
+          ("hip", "Vòng 3 – hông (cm)", 90, 60, 160)]
+NAME_RE = re.compile(r"[^\W\d_]+(?: [^\W\d_]+)*")   # chỉ chữ cái (có dấu) và khoảng trắng
+
 app = Flask(__name__)
 
 # ---------------------------------------------------------------- nạp mô hình và dữ liệu một lần
@@ -76,15 +82,49 @@ def profile_labels(p):
 
 
 def num(name):
+    """Số đo hợp lệ trong giới hạn, ngược lại None (dùng cho xem trước dáng người)."""
+    lim = {k: (lo, hi) for k, _, _, lo, hi in FIELDS}
+    key = {"h": "height", "w": "weight", "b": "bust", "wa": "waist", "hp": "hip"}.get(name, name)
     try:
-        return float(request.values.get(name) or 0) or None
+        v = float((request.values.get(name) or "nan").replace(",", "."))
     except ValueError:
         return None
+    lo, hi = lim.get(key, (0, float("inf")))
+    return v if lo <= v <= hi else None
+
+
+def validate(form):
+    """Trả về {tên ô: thông báo lỗi}; rỗng nghĩa là hợp lệ."""
+    errors = {}
+    name = " ".join(form.get("name", "").split())
+    if any(c.isdigit() for c in name):
+        errors["name"] = "Tên không được chứa chữ số."
+    elif name and not NAME_RE.fullmatch(name):
+        errors["name"] = "Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt."
+    elif len(name) > 40:
+        errors["name"] = "Tên tối đa 40 ký tự."
+    for key, label, _, lo, hi in FIELDS:
+        raw = form.get(key, "").strip().replace(",", ".")
+        if not raw:
+            continue
+        try:
+            v = float(raw)
+        except ValueError:
+            errors[key] = f"{label.split(' (')[0]} phải là số, không chứa chữ."
+            continue
+        if not lo <= v <= hi:
+            errors[key] = f"{label.split(' (')[0]} phải từ {lo} đến {hi} {label.split('(')[-1].rstrip(')')}."
+    return errors
 
 
 @app.get("/")
 def index_page():
-    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS))
+    return render_index()
+
+
+def render_index(errors=None, form=None):
+    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS),
+                           fields=FIELDS, errors=errors or {}, form=form or {})
 
 
 @app.get("/api/dang-nguoi")
@@ -96,9 +136,12 @@ def api_body():
 
 @app.post("/goi-y")
 def recommend_page():
+    errors = validate(request.form)
+    if errors:
+        return render_index(errors, request.form), 400
     h, w, b, wa, hp = num("height"), num("weight"), num("bust"), num("waist"), num("hip")
     occ = [o for o in request.form.getlist("dip") if o in OCCASIONS]
-    liked_ids = [int(x) for x in request.form.getlist("liked") if int(x) in index][:5]
+    liked_ids = [int(x) for x in request.form.getlist("liked") if x.isdigit() and int(x) in index][:5]
     liked = {index[i] for i in liked_ids}
     xu = user_vector(model, ck, h, w, b, wa, hp)
 
@@ -115,7 +158,7 @@ def recommend_page():
     popular = [card(p) for p in sorted(cands, key=lambda p: -pop[index[p]])[:TOP_K]]
 
     prof = body_profile(h, w, b, wa, hp)
-    return render_template("result.html", name=request.form.get("name", "").strip(), labels=profile_labels(prof),
+    return render_template("result.html", name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof),
                            occ=occ, liked=[card(i) for i in liked_ids], results=results, popular=popular)
 
 

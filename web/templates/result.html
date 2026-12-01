@@ -1,42 +1,62 @@
 {% extends "base.html" %}
 {% block body %}
-<section class="step">
-  <h2>Gợi ý cho {{ name or 'bạn' }}</h2>
-  <div class="badges" style="margin-top:0">
-    {% for l in labels %}<span class="badge">{{ l }}</span>{% endfor %}
-    {% for o in occ %}<span class="badge" style="background:#e9efe5;color:#5d6f53">{{ o }}</span>{% endfor %}
-    {% if liked %}<span class="muted">· dựa trên {{ liked|length }} mẫu bạn thích</span>{% endif %}
-    {% if not labels and not liked %}<span class="muted">Chưa có số đo hay mẫu yêu thích: đang gợi ý theo khách điển hình</span>{% endif %}
+<section class="summary">
+  <div>
+    <h2>Gợi ý cho {{ name or 'bạn' }}</h2>
+    <div class="badges" style="margin-top:6px">
+      {% for l in labels %}<span class="badge">{{ l }}</span>{% endfor %}
+      {% for o in occ %}<span class="badge sage">{{ o }}</span>{% endfor %}
+      {% if liked %}<span class="muted">· dựa trên {{ liked|length }} mẫu bạn thích</span>{% endif %}
+      {% if not labels and not liked %}<span class="muted">Chưa có số đo hay mẫu yêu thích, đang gợi ý theo khách điển hình</span>{% endif %}
+    </div>
   </div>
-  <p class="muted" style="margin:10px 0 0"><a href="/">← Nhập lại</a></p>
+  <a class="btn-ghost" href="/">← Nhập lại</a>
 </section>
 
-<section class="step">
-  <div class="grid">
-    {% for r in results %}
-    <div class="item" style="cursor:default">
-      <img src="{{ r.image }}" alt="">
-      <div class="t">
-        <div class="n">{{ r.name }}</div>
+<p class="muted center">Bấm vào ảnh để xem lớn, lý do gợi ý và phụ kiện phối cùng</p>
+
+<div class="grid results">
+  {% for r in results %}
+  <article class="item {% if loop.first %}top{% endif %}" data-open>
+    {% if loop.first %}<span class="flag">Phù hợp nhất</span>{% endif %}
+    <img src="{{ r.image }}" alt="{{ r.name }}">
+    <div class="t">
+      <div class="n">{{ r.name }}</div>
+      <div class="row"><span class="pct">{{ r.prob }}%</span><span class="muted">{{ r.price }}/ngày</span></div>
+      <div class="bar"><i style="width:{{ r.prob }}%"></i></div>
+      {% if r.outfit %}<div class="muted small">+ {{ r.outfit|length }} phụ kiện phối cùng</div>{% endif %}
+    </div>
+    <template class="detail">
+      <img class="big" src="{{ r.image }}" alt="{{ r.name }}">
+      <div class="info">
+        <h3>{{ r.name }}</h3>
+        <p class="muted">{{ r.type }} · {{ r.price }}/ngày</p>
+        <div class="row"><span class="pct">Phù hợp {{ r.prob }}%</span></div>
         <div class="bar"><i style="width:{{ r.prob }}%"></i></div>
-        <div class="muted">Phù hợp {{ r.prob }}% · {{ r.price }}/ngày</div>
-        <div class="muted" style="margin-top:4px">{{ r.reason }}</div>
+        <p class="why">{{ r.reason }}</p>
         {% if r.outfit %}
-        <div class="muted" style="margin-top:8px;font-weight:600;color:var(--ink)">Phối cùng</div>
-        <div class="pair">{% for a in r.outfit %}<img src="{{ a.image }}" title="{{ a.name }}" alt="">{% endfor %}</div>
+        <h4>Gợi ý phối cùng</h4>
+        <div class="acc">
+          {% for a in r.outfit %}
+          <div><img src="{{ a.image }}" alt="{{ a.name }}"><div class="small">{{ a.name }}</div><div class="muted small">{{ a.price }}/ngày</div></div>
+          {% endfor %}
+        </div>
         {% endif %}
       </div>
-    </div>
+    </template>
+  </article>
+  {% endfor %}
+</div>
+
+<details class="step">
+  <summary>So sánh: gợi ý phổ biến (giống nhau cho mọi khách, không dùng mô hình)</summary>
+  <div class="grid" style="margin-top:12px">
+    {% for p in popular %}
+    <article class="item" data-open>
+      <img src="{{ p.image }}" alt="{{ p.name }}"><div class="t"><div class="n">{{ p.name }}</div></div>
+      <template class="detail"><img class="big" src="{{ p.image }}" alt=""><div class="info"><h3>{{ p.name }}</h3><p class="muted">{{ p.type }} · {{ p.price }}/ngày</p></div></template>
+    </article>
     {% endfor %}
   </div>
-
-  <details>
-    <summary>So sánh với gợi ý phổ biến (giống nhau cho mọi khách)</summary>
-    <div class="grid" style="margin-top:12px">
-      {% for p in popular %}
-      <div class="item" style="cursor:default"><img src="{{ p.image }}" alt=""><div class="t"><div class="n">{{ p.name }}</div></div></div>
-      {% endfor %}
-    </div>
-  </details>
-</section>
+</details>
 {% endblock %}
