@@ -37,6 +37,7 @@ OCCASIONS = {                                   # nhãn hiển thị -> biểu t
 FIELDS = [("height", "Chiều cao (cm)", 158, 130, 200), ("weight", "Cân nặng (kg)", 50, 30, 150),
           ("bust", "Vòng 1 – ngực (cm)", 84, 60, 150), ("waist", "Vòng 2 – eo (cm)", 66, 45, 130),
           ("hip", "Vòng 3 – hông (cm)", 90, 60, 160)]
+REQUIRED = ("height", "weight")                 # bắt buộc để tư vấn; 3 vòng không bắt buộc
 NAME_RE = re.compile(r"[^\W\d_]+(?: [^\W\d_]+)*")   # chỉ chữ cái (có dấu) và khoảng trắng
 
 app = Flask(__name__)
@@ -94,9 +95,12 @@ def num(name):
     return v if lo <= v <= hi else None
 
 
-def validate(form):
+def validate(form, required=()):
     """Trả về {tên ô: thông báo lỗi}; rỗng nghĩa là hợp lệ."""
     errors = {}
+    for key, label, _, _, _ in FIELDS:
+        if key in required and not form.get(key, "").strip():
+            errors[key] = f"Vui lòng nhập {label.split(' (')[0].lower()} để được tư vấn phù hợp."
     name = " ".join(form.get("name", "").split())
     if any(c.isdigit() for c in name):
         errors["name"] = "Tên không được chứa chữ số."
@@ -106,7 +110,7 @@ def validate(form):
         errors["name"] = "Tên tối đa 40 ký tự."
     for key, label, _, lo, hi in FIELDS:
         raw = form.get(key, "").strip().replace(",", ".")
-        if not raw:
+        if not raw or key in errors:
             continue
         try:
             v = float(raw)
@@ -120,7 +124,16 @@ def validate(form):
 
 @app.get("/")
 def index_page():
-    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS), fields=FIELDS)
+    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS), fields=FIELDS,
+                           required=REQUIRED)
+
+
+@app.get("/api/dang-nguoi")
+def api_body():
+    """Dáng người suy ra từ số đo (hiển thị ngay khi khách nhập)."""
+    p = body_profile(*(num(k) for k in ("height", "weight", "bust", "waist", "hip")))
+    bmi = None if np.isnan(p["bmi"]) else round(p["bmi"], 1)
+    return jsonify(labels=profile_labels(p), bmi=bmi)
 
 
 def read_customer():
@@ -139,7 +152,7 @@ def outfit_set(pid, liked_ids, xu):
 
 @app.post("/api/goi-y")
 def api_recommend():
-    errors = validate(request.form)
+    errors = validate(request.form, REQUIRED)
     if errors:
         return jsonify(errors=errors), 400
     xu, liked_ids, occ, prof = read_customer()
@@ -154,13 +167,14 @@ def api_recommend():
     popular = [card(p) for p in sorted(cands, key=lambda p: -pop[index[p]])[:TOP_K]]
     bmi = None if np.isnan(prof["bmi"]) else round(prof["bmi"], 1)
     return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof), bmi=bmi, occ=occ,
+                   has_rounds=all(num(k) for k in ("bust", "waist", "hip")),
                    n_liked=len(liked_ids), results=results, popular=popular)
 
 
 @app.post("/api/phoi")
 def api_outfit():
     """Set phối cho một mẫu khác khi khách bấm chọn nó."""
-    if validate(request.form):
+    if validate(request.form, REQUIRED):
         return jsonify(outfit=[]), 400
     xu, liked_ids, _, _ = read_customer()
     pid = int(request.form.get("item", "0") or 0)

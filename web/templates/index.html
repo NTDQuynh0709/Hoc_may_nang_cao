@@ -10,10 +10,12 @@
         <div class="fields">
           <label class="wide">Tên<input name="name" placeholder="Ví dụ: Linh" maxlength="40"><small class="err"></small></label>
           {% for key, label, ph, lo, hi in fields %}
-          <label>{{ label }}<input name="{{ key }}" inputmode="decimal" placeholder="{{ ph }}" data-min="{{ lo }}" data-max="{{ hi }}"
+          <label><span>{{ label }}{% if key in required %} <b style="color:var(--err)">*</b>{% endif %}</span><input name="{{ key }}"
+            {% if key in required %}data-required{% endif %} inputmode="decimal" placeholder="VD: {{ ph }}" data-min="{{ lo }}" data-max="{{ hi }}"
             data-label="{{ label.split(' (')[0] }}" data-unit="{{ label.split('(')[-1].rstrip(')') }}"><small class="err"></small></label>
           {% endfor %}
         </div>
+        <div class="muted" style="margin-top:8px"><b style="color:var(--err)">*</b> bắt buộc · nhập thêm 3 vòng để tư vấn dáng người chuẩn hơn</div>
         <div class="badges" id="body"><span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span></div>
       </section>
 
@@ -77,6 +79,7 @@ const f = document.getElementById('f'), out = document.getElementById('out'), st
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const vnd = n => n.toLocaleString('vi-VN') + 'đ';
 let data = null, heroId = null, reqNo = 0;
+let strict = false;          // bật khi khách bấm xem lookbook: từ đó ô bắt buộc để trống cũng báo lỗi
 
 /* ---------- kiểm tra từng ô, báo lỗi ngay dưới ô (máy chủ kiểm tra lại lần nữa) ---------- */
 const inputs = [...f.querySelectorAll('.fields input')];
@@ -86,7 +89,9 @@ function check(inp) {
   if (inp.name === 'name') {
     if (/\d/.test(v)) msg = 'Tên không được chứa chữ số.';
     else if (v && !/^[\p{L} ]+$/u.test(v)) msg = 'Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt.';
-  } else if (v) {
+  } else if (!v) {
+    if (strict && 'required' in inp.dataset) msg = `Vui lòng nhập ${inp.dataset.label.toLowerCase()} để được tư vấn phù hợp.`;
+  } else {
     const d = inp.dataset, n = Number(v);
     if (!/^\d+(\.\d+)?$/.test(v)) msg = `${d.label} phải là số, không chứa chữ.`;
     else if (n < +d.min || n > +d.max) msg = `${d.label} phải từ ${d.min} đến ${d.max} ${d.unit}.`;
@@ -102,8 +107,12 @@ function showServerErrors(errs) {
 // khung lỗi lớn ở cột phải: liệt kê mọi ô sai
 function showAlert() {
   const msgs = inputs.map(i => i.nextElementSibling.textContent).filter(Boolean);
-  document.getElementById('alert').innerHTML = msgs.length ? `<div class="alert"><h3>⚠ Chưa thể gợi ý: thông tin nhập chưa đúng</h3>
-    <ul>${msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><p>Sửa các ô viền đỏ bên trái, gợi ý sẽ tự cập nhật.</p></div>` : '';
+  const missing = msgs.some(m => m.startsWith('Vui lòng nhập'));
+  document.getElementById('alert').innerHTML = msgs.length ? `<div class="alert"><h3>⚠ ${missing
+      ? 'Cần nhập số đo để tư vấn phù hợp' : 'Chưa thể gợi ý: thông tin nhập chưa đúng'}</h3>
+    <ul>${msgs.map(m => `<li>${esc(m)}</li>`).join('')}</ul><p>${missing
+      ? 'Mô hình dựa vào chiều cao, cân nặng (và 3 vòng nếu có) để chọn trang phục hợp dáng người của bạn.'
+      : 'Sửa các ô viền đỏ bên trái, gợi ý sẽ tự cập nhật.'}</p></div>` : '';
   return !msgs.length;
 }
 
@@ -113,6 +122,7 @@ function schedule(ms = 450) { clearTimeout(timer); timer = setTimeout(update, ms
 async function update() {
   inputs.forEach(check);
   if (!showAlert()) { statusEl.textContent = ''; return; }
+  if (view !== 'look') return updateBody();                  // bước 1: chỉ cập nhật dáng người
   const my = ++reqNo;
   out.classList.add('loading'); statusEl.textContent = 'Mô hình đang tính…';
   const r = await fetch('/api/goi-y', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
@@ -127,18 +137,27 @@ async function update() {
 f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showAlert(); schedule(); } });
 f.addEventListener('change', e => { if (e.target.name === 'dip') { filterPicks(); schedule(100); } });
 
+async function updateBody() {
+  const q = new URLSearchParams(['height', 'weight', 'bust', 'waist', 'hip'].map(k => [k, f[k].value]));
+  const j = await (await fetch('/api/dang-nguoi?' + q)).json();
+  showBody(j.labels, j.bmi);
+}
+function showBody(labels, bmi) {
+  document.getElementById('body').innerHTML = labels.length
+    ? labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') + (bmi ? `<span class="muted">BMI ${bmi}</span>` : '')
+    : '<span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span>';
+}
+
 /* ---------- hiển thị ---------- */
 function render() {
   const d = data, hero = d.results.find(r => r.id === heroId);
   if (view === 'look') document.getElementById('title').textContent = 'Gợi ý cho ' + (d.name || 'bạn');
-  document.getElementById('body').innerHTML = d.labels.length
-    ? d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') + (d.bmi ? `<span class="muted">BMI ${d.bmi}</span>` : '')
-    : '<span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span>';
+  showBody(d.labels, d.bmi);
   document.getElementById('tags').innerHTML =
     d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') +
     d.occ.map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
     (d.n_liked ? `<span class="muted">· dựa trên ${d.n_liked} mẫu bạn thích</span>` : '') +
-    (!d.labels.length && !d.n_liked ? '<span class="muted">Chưa có số đo hay mẫu yêu thích: đang gợi ý theo khách điển hình</span>' : '');
+    (!d.has_rounds ? '<div class="hint">💡 Bạn chưa nhập đủ 3 vòng: gợi ý đang dựa trên chiều cao, cân nặng. Nhập thêm vòng ngực, eo, hông để tư vấn dáng người chuẩn hơn.</div>' : '');
 
   const rank = d.results.findIndex(r => r.id === heroId) + 1;
   out.innerHTML = `
@@ -202,6 +221,12 @@ zoom.addEventListener('click', () => zoom.close());
 const picks = [...document.querySelectorAll('#choose .pick')];
 let view = 'choose';
 function show(v) {
+  if (v === 'look') {                                        // phải có số đo mới xem được lookbook
+    strict = true;
+    const ok = inputs.map(check).every(Boolean);
+    showAlert();
+    if (!ok) { inputs.find(i => i.classList.contains('bad')).focus(); return; }
+  }
   view = v;
   if (v === 'look') document.getElementById('tab-look').disabled = false;   // chỉ mở sau khi khách bấm xem lookbook
   document.getElementById('kicker').textContent = v === 'look' ? 'Bước 2 · Lookbook dành riêng' : 'Bước 1';
@@ -211,6 +236,7 @@ function show(v) {
   document.getElementById('look').hidden = view !== 'look';
   document.querySelectorAll('.steps button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (v === 'look') update();
 }
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
 document.getElementById('to-choose').onclick = () => show('choose');

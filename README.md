@@ -110,7 +110,7 @@ python src/train.py --data costumehub --path data/costumehub_sim.csv --model neu
 python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
 ```
 Giao diện hai cột: **trái** nhập thông tin, **phải** là kết quả, tự cập nhật mỗi khi đổi thông tin (không cần bấm nút).
-- **Số đo**: chiều cao, cân nặng, 3 vòng (không bắt buộc), hiện ngay dáng người suy ra.
+- **Số đo**: chiều cao, cân nặng (**bắt buộc**), 3 vòng (không bắt buộc, có lời nhắc nhập thêm), hiện ngay dáng người suy ra. Chưa nhập chiều cao, cân nặng mà bấm xem lookbook thì trang báo "Cần nhập số đo để tư vấn phù hợp".
 - **Dịp mặc**: cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh.
 - **Mẫu thích**: chọn ở cột phải (lưới mẫu lọc theo dịp, tối đa 5, không bắt buộc), xong bấm **Xem lookbook**.
 

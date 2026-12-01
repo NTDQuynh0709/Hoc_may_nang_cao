@@ -532,7 +532,7 @@ def chapter3(doc, R):
               "dịp để khách chọn tối đa 5 mẫu thích; (2) **lookbook**: mẫu phù hợp nhất hiện ảnh lớn với điểm phù hợp, "
               "lý do và **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện, tổng giá); các mẫu khác xếp bên dưới, bấm vào "
               "mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Kết quả tự cập nhật khi khách đổi thông tin. Dữ "
-              "liệu nhập được kiểm tra (tên chỉ gồm chữ cái; chiều cao 130–200 cm, cân nặng 30–150 kg, 3 vòng trong "
+              "liệu nhập được kiểm tra (bắt buộc nhập chiều cao, cân nặng mới xem được lookbook; tên chỉ gồm chữ cái; chiều cao 130–200 cm, cân nặng 30–150 kg, 3 vòng trong "
               "khoảng hợp lý), sai thì báo lỗi rõ ràng và không gọi mô hình.")
     web = os.path.join(ROOT, "report", "figures", "web_demo.png")
     if os.path.exists(web):
