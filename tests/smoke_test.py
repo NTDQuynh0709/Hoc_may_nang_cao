@@ -1,17 +1,14 @@
-"""Kiểm tra nhanh toàn bộ quy trình trên dữ liệu giả có quy luật (không cần tải dữ liệu thật).
+"""Kiểm tra nhanh toàn bộ quy trình (vài giây), không đụng tới data/ và runs/ của dự án.
 
-Khách chia thành các "gu"; mỗi gu thường thuê một loại trang phục, đôi khi thuê ngẫu nhiên.
-Loại trang phục được ghi trong costumehub_items.csv (đặc trưng phụ).
+  python tests/smoke_test.py
+
 Kiểm tra:
-  - mọi mô hình học được quy luật (thắng hẳn baseline phổ biến) -> bắt lỗi kiểu ReLU chết
-  - mô hình có đặc trưng phụ chạy được, checkpoint nạp lại được
-  - đánh giá full nằm trong [0, 1] và không cao hơn sampled
-  - --full train trên toàn bộ dữ liệu; fold-in cho khách mới học đúng gu từ vài mẫu đã chọn
-  - run_experiments.py (nhiều seed) + plots.py chạy hết
-
-  .venv\\Scripts\\python tests/smoke_test.py
+  1. Dữ liệu giả có quy luật rõ (khách CAO thuê váy tiệc, khách THẤP thuê áo dài):
+     mạng MLP phải học được quy luật -> thắng hẳn gợi ý phổ biến, khách cao được gợi ý chủ yếu váy.
+  2. Dữ liệu demo thật: sinh khách mô phỏng -> train -> mở web (Flask test client) -> gợi ý có size, danh sách đủ mẫu.
 """
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,85 +18,71 @@ import pandas as pd
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
+import data as D  # noqa: E402
+import train  # noqa: E402
+from model import load_model  # noqa: E402
 
 
-def make_synthetic(folder, n_users=600, n_items=300, n_groups=6, seed=0):
+def make_synthetic(folder, n_users=300, seed=0):
+    """40 áo dài + 40 váy tiệc + 10 phụ kiện; khách cao >= 160 cm thuê váy 90%, còn lại thuê áo dài 90%."""
     rng = np.random.default_rng(seed)
-    group_items = np.array_split(rng.permutation(n_items), n_groups)
-    rows, t0 = [], pd.Timestamp("2025-01-01")
+    items = [(k, t, "Dạ tiệc, sự kiện" if t == "Váy tiệc" else "Tết, lễ hội", int(rng.integers(100, 300)) * 1000)
+             for k, t in enumerate(["Áo dài"] * 40 + ["Váy tiệc"] * 40 + ["Phụ kiện"] * 10)]
+    pd.DataFrame(items, columns=["item", "type", "occasion", "price"]).assign(
+        name="mẫu", image="", status="Còn trống").to_csv(os.path.join(folder, "costumehub_items.csv"), index=False)
+    rents, bodies = [], []
     for u in range(n_users):
-        g = u % n_groups
-        for _ in range(int(rng.integers(5, 15))):
-            pool = group_items[g] if rng.random() < 0.85 else np.arange(n_items)
-            rows.append((u + 1, int(rng.choice(pool)) + 1, t0 + pd.Timedelta(days=int(rng.integers(365))), "rent"))
-    path = os.path.join(folder, "interactions.csv")
-    pd.DataFrame(rows, columns=["user", "item", "ts", "kind"]).to_csv(path, index=False)
-    item_group = {int(i) + 1: g for g, items in enumerate(group_items) for i in items}
-    pd.DataFrame({"item": list(item_group), "type": [f"loai{g}" for g in item_group.values()],
-                  "occasion": "", "price": rng.integers(100, 500, len(item_group)) * 1000}
-                 ).to_csv(os.path.join(folder, "costumehub_items.csv"), index=False)
-    return path
-
-
-def run(*args):
-    out = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                         env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-    if out.returncode:
-        print(out.stdout, out.stderr)
-        raise SystemExit(f"Lỗi khi chạy: {' '.join(args)}")
-    return out.stdout
-
-
-def test_metrics(stdout):
-    line = [l for l in stdout.splitlines() if l.startswith("test")][-1]
-    return eval(line[len("test "):])
+        h = float(rng.normal(160, 7))
+        bodies.append((f"u{u}", round(h, 1), round(h - 110 + rng.normal(0, 4), 1)))
+        own = range(40, 80) if h >= 160 else range(0, 40)
+        for _ in range(6):
+            i = int(rng.choice(own)) if rng.random() < 0.9 else int(rng.integers(0, 90))
+            rents.append((f"u{u}", i, "2026-01-01", "rent"))
+    pd.DataFrame(rents, columns=["user", "item", "ts", "kind"]).to_csv(os.path.join(folder, "sim.csv"), index=False)
+    pd.DataFrame(bodies, columns=["user", "height_cm", "weight_kg"]).to_csv(os.path.join(folder, "sim_users.csv"), index=False)
+    return os.path.join(folder, "sim.csv")
 
 
 def main():
-    tmp = tempfile.mkdtemp(prefix="ncf_smoke_")
-    csv_path = make_synthetic(tmp)
-    common = ["src/train.py", "--data", "costumehub", "--path", csv_path, "--epochs", "20", "--patience", "5"]
-    ck = lambda n: os.path.join(tmp, f"{n}.pt")
+    tmp = tempfile.mkdtemp(prefix="mlp_smoke_")
 
-    res = {"pop": test_metrics(run(*common, "--model", "pop"))}
-    for m in ("gmf", "mlp", "neumf", "mlp_f", "neumf_f"):
-        res[m] = test_metrics(run(*common, "--model", m, "--save", ck(m)))
-    res["neumf_pre"] = test_metrics(run(*common, "--model", "neumf", "--lr", "0.0005", "--pretrain-gmf", ck("gmf"),
-                                        "--pretrain-mlp", ck("mlp"), "--save", ck("neumf_pre")))
-    print(f"{'':10s} {'HR@10':>7s} {'full_HR@10':>11s}")
-    for k, v in res.items():
-        print(f"{k:10s} {v['HR@10']:7.4f} {v['full_HR@10']:11.4f}")
-        assert 0 <= v["full_HR@10"] <= v["HR@10"] + 1e-9 <= 1 + 1e-9, f"{k}: full phải <= sampled"
-    for m in ("gmf", "mlp", "neumf", "neumf_pre", "mlp_f", "neumf_f"):
-        assert res[m]["HR@10"] > res["pop"]["HR@10"] + 0.2, f"{m} không học được quy luật"
+    # 1. dữ liệu giả có quy luật
+    path = make_synthetic(tmp)
+    ck_path = os.path.join(tmp, "m.pt")
+    res = train.main(["--path", path, "--save", ck_path, "--epochs", "10", "--quiet"])
+    print(f"Dữ liệu giả: MLP Recall@10 {res['MLP']['Recall@10']:.3f}, phổ biến {res['Phổ biến']['Recall@10']:.3f}")
+    assert res["MLP"]["Recall@10"] > res["Phổ biến"]["Recall@10"] + 0.05, "MLP không học được quy luật"
 
-    # mô hình cho web: train trên toàn bộ dữ liệu
-    run(*common, "--model", "neumf_f", "--full", "--epochs", "5", "--save", ck("web"))
-    from train import load_checkpoint
-    _, ckpt = load_checkpoint(ck("web"))
-    n_all = pd.read_csv(csv_path).drop_duplicates(["user", "item"]).shape[0]
-    assert ckpt["full"] and sum(len(s) for s in ckpt["seen"]) == n_all, "--full phải dùng hết dữ liệu"
+    model, ck = load_model(ck_path)
+    items = D.load_items(os.path.join(tmp, "costumehub_items.csv"))
+    item_X, _, _ = D.item_matrix(items, ck["price_mean"], ck["price_std"])
+    for h, want in ((175, "Váy tiệc"), (148, "Áo dài")):
+        prob = train.score_items(model, D.user_vector(D.body_profile(h, h - 110), ck["scaler"]), item_X)
+        top = items.loc[np.argsort(-prob)[:10], "type"]
+        print(f"  khách cao {h} cm: {(top == want).sum()}/10 gợi ý là {want}")
+        assert (top == want).sum() >= 8, f"khách {h} cm phải được gợi ý chủ yếu {want}"
 
-    # fold-in cho khách mới: chọn 5 mẫu của 1 gu -> top 10 phải chủ yếu thuộc gu đó
-    from foldin import recommend
-    model, _ = load_checkpoint(ck("web"))
-    items = pd.read_csv(os.path.join(tmp, "costumehub_items.csv")).set_index("item")["type"]
-    index = {int(it): i for i, it in enumerate(ckpt["item_ids"])}
-    group0 = [it for it, t in items.items() if t == "loai0"]
-    liked = {index[it] for it in group0[:5]}
-    top = [ckpt["item_ids"][i] for i, _ in recommend(model, liked, ckpt["n_items"], k=10)]
-    same = sum(items[int(t)] == "loai0" for t in top)
-    print(f"fold-in: {same}/10 gợi ý cùng gu với 5 mẫu đã chọn")
-    assert same >= 6 and not set(top) & set(group0[:5]), "fold-in không học được gu khách mới"
+    # 2. dữ liệu demo thật + web
+    shutil.copy(os.path.join(D.DATA, "costumehub_items.csv"), tmp)
+    sim = os.path.join(tmp, "costumehub_sim.csv")
+    subprocess.run([sys.executable, os.path.join(ROOT, "src", "simulate_customers.py"), "--out", sim,
+                    "--items", os.path.join(tmp, "costumehub_items.csv")], check=True, capture_output=True)
+    web_ck = os.path.join(tmp, "web.pt")
+    res = train.main(["--path", sim, "--save", web_ck, "--quiet"])
+    print(f"Dữ liệu demo: MLP Recall@10 {res['MLP']['Recall@10']:.3f}, phổ biến {res['Phổ biến']['Recall@10']:.3f}")
+    assert res["MLP"]["Recall@10"] > res["Phổ biến"]["Recall@10"], "MLP phải hơn gợi ý phổ biến trên dữ liệu demo"
 
-    # quy trình thí nghiệm nhiều seed + biểu đồ
-    run_dir = os.path.join(tmp, "exp")
-    run("src/run_experiments.py", "--data", "costumehub", "--path", csv_path, "--run", run_dir,
-        "--stages", "main", "--seeds", "1,2", "--epochs", "4")
-    summary = pd.read_csv(os.path.join(run_dir, "summary.csv"))
-    assert (summary["test_HR@10_count"] == 2).all(), "mỗi mô hình phải có đủ 2 seed"
-    out = run("src/plots.py", "--run", run_dir)
-    assert "compare_models.png" in out and "learning_curves.png" in out
+    os.environ["WEB_MODEL"] = web_ck
+    sys.path.insert(0, os.path.join(ROOT, "web"))
+    import app  # noqa: E402
+    client = app.app.test_client()
+    assert client.get("/").status_code == 200
+    r = client.post("/api/goi-y", data={"height": "158", "weight": "50"}).get_json()
+    assert len(r["results"]) == app.TOP_K and r["results"][0]["size"], "phải có 9 gợi ý, mỗi mẫu có size gợi ý"
+    assert all(c["type"] != "Phụ kiện" for c in r["results"]), "web không hiển thị phụ kiện"
+    cat = client.post("/api/trang-phuc", data={}).get_json()
+    assert len(cat["items"]) == len(app.MAINS) and not cat["scored"], "danh sách phải đủ mọi trang phục"
+    assert client.post("/api/goi-y", data={"height": "abc"}).status_code == 400, "số đo sai phải bị từ chối"
     print("OK: mọi kiểm tra đều qua. Thư mục tạm:", tmp)
 
 

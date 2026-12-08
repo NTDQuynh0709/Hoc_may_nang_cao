@@ -113,7 +113,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     df.to_csv(a.out, index=False)
     items_path = os.path.join(os.path.dirname(os.path.abspath(a.out)), "costumehub_items.csv")
-    items.to_csv(items_path, index=False)   # data.load_costumehub đọc file này cùng thư mục
+    items.to_csv(items_path, index=False)   # data.load đọc file này cùng thư mục
     print(f"Đã xuất {len(df)} tương tác ({df['user'].nunique()} khách, {df['item'].nunique()} trang phục) -> {a.out}")
     print(df["kind"].value_counts().to_string())
     print(f"Đã xuất thông tin {len(items)} trang phục -> {items_path}")

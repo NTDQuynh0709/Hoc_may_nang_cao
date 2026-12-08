@@ -1,15 +1,15 @@
-"""Sinh khách mô phỏng có "gu" từ danh sách sản phẩm CostumeHub (không ghi gì vào CostumeHub).
+"""Sinh khách mô phỏng có "gu" và số đo từ danh sách sản phẩm CostumeHub (không ghi gì vào CostumeHub).
 
-Lọc cộng tác cần nhiều khách có lịch sử, trong khi website demo chỉ có 1 khách thật. Script tạo khách
-mô phỏng theo nhóm gu (loại trang phục + dịp mặc), mỗi khách 4–10 lượt thuê (85% đúng gu, 15% ngẫu
-nhiên), phụ kiện thuê kèm theo gu, chiều cao / cân nặng theo phân bố riêng của từng nhóm gu
-(quy luật giả định), rồi gộp với lịch sử thật. Ghi thêm <out>_users.csv (số đo khách).
+Mạng MLP cần nhiều khách có số đo và lịch sử thuê để học, trong khi website demo chỉ có 1 khách thật.
+Script tạo 300 khách theo 7 nhóm gu (loại trang phục + dịp mặc); mỗi khách 4–10 lượt thuê (85% đúng gu,
+15% ngẫu nhiên), phụ kiện thuê kèm theo gu; chiều cao / cân nặng / 3 vòng sinh theo phân bố riêng của
+từng nhóm gu (quy luật GIẢ ĐỊNH: ví dụ nhóm váy dạ tiệc cao hơn nhóm áo dài kỷ yếu).
 
-  python src/simulate_customers.py                       # data/costumehub_items.csv -> data/costumehub_sim.csv
-  python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f ...
+  python src/simulate_customers.py      # data/costumehub_items.csv -> data/costumehub_sim.csv + costumehub_sim_users.csv
+  python src/train.py
 
-Đây là dữ liệu MÔ PHỎNG có quy luật biết trước: dùng để kiểm chứng mô hình học đúng quy luật và để
-chạy web demo, KHÔNG dùng để kết luận về chất lượng mô hình trên khách thật (xem Rent the Runway).
+Đây là dữ liệu MÔ PHỎNG có quy luật biết trước: dùng để kiểm chứng mô hình học được quy luật số đo -> gu
+và để chạy web demo, KHÔNG dùng để kết luận về chất lượng mô hình trên khách thật.
 """
 import argparse
 import os

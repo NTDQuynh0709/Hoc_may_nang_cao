@@ -1,46 +1,36 @@
-# CostumeHub MLP — Hướng dẫn chạy ở máy khác
+# CostumeHub MLP: hướng dẫn chạy ở máy khác
 
-Hệ gợi ý trang phục dùng mạng nơ-ron **ContentMLP** (content-based, phân loại hợp/không hợp).
+Hệ thống gợi ý trang phục dùng **một mạng MLP** (`ContentMLP`). Đầu vào là số đo khách (và dáng người suy ra) ghép với loại, dịp, giá của trang phục; mạng có 3 tầng ẩn ReLU 32-16-8 và 1 nơ-ron sigmoid cho xác suất khách hợp với mẫu đó. Chi tiết xem `README.md`.
 
-## 1. Yêu cầu
-- Python 3.10+ (đã test 3.13)
-- Cài thư viện:
+## 1. Cài đặt
+Cần Python 3.10+.
 ```bash
+python -m venv .venv
+.venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
+pip install torch --index-url https://download.pytorch.org/whl/cpu   # PyTorch bản CPU cho nhẹ
 pip install -r requirements.txt
-# PyTorch bản CPU cho nhẹ:
-pip install torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
-## 2. Chuẩn bị dữ liệu (chạy 1 lần)
+## 2. Chạy (3 lệnh)
 ```bash
-python src/export_costumehub.py      # đọc danh mục + ảnh sản phẩm
-python src/simulate_customers.py     # sinh khách mô phỏng (kèm số đo)
+python src/simulate_customers.py   # sinh 300 khách mô phỏng -> data/costumehub_sim.csv, costumehub_sim_users.csv
+python src/train.py                # huấn luyện + đánh giá, lưu runs/web_content.pt (vài giây)
+python web/app.py                  # mở http://127.0.0.1:5000
 ```
-> Trong zip đã có sẵn `data/*.csv` và trọng số `runs/web_content.pt`, nên có thể bỏ qua bước này nếu chỉ muốn chạy lại/đánh giá.
+Lệnh train in ra train_loss / test_loss từng epoch và bảng Recall@10, NDCG@10 so với gợi ý phổ biến.
 
-## 3. Huấn luyện mô hình ContentMLP
-```bash
-python src/train_content.py
-```
-Tham số mặc định (có thể đổi): `--hidden 32,16,8 --epochs 15 --batch-size 256 --lr 0.005 --weight-decay 1e-5 --num-neg 4`.
-Kết quả lưu ở `runs/web_content.pt`.
+Kiểm tra tự động: `python tests/smoke_test.py` (dòng cuối phải là "OK: mọi kiểm tra đều qua.").
 
-## 4. Chạy web demo (Flask)
-```bash
-python web/app.py       # mở http://127.0.0.1:5000
-```
+Biến môi trường tùy chọn cho web: `WEB_MODEL` (đường dẫn mô hình, mặc định `runs/web_content.pt`), `PORT` (mặc định 5000).
 
-## 5. Các file chính
+## 3. Các file chính
 | File | Vai trò |
 |---|---|
-| `src/model.py` | Định nghĩa **ContentMLP** (embedding + lớp ẩn 32-16-8 + sigmoid) |
-| `src/train_content.py` | Huấn luyện ContentMLP |
-| `src/data.py` | Nạp dữ liệu, tạo đặc trưng khách/mẫu, sinh mẫu âm |
-| `src/simulate_customers.py` | Sinh khách mô phỏng |
-| `src/export_costumehub.py` | Xuất danh mục + mô hình ra JSON |
-| `runs/web_content.pt` | Trọng số đã huấn luyện |
-| `data/costumehub_*.csv` | Danh mục & dữ liệu tương tác |
+| `src/data.py` | Đọc dữ liệu, số đo → dáng người, mã hóa khách / trang phục thành vector số |
+| `src/model.py` | Mạng MLP |
+| `src/train.py` | Tạo mẫu dương / âm, huấn luyện, đánh giá, lưu mô hình |
+| `src/simulate_customers.py` | Sinh khách mô phỏng có gu và số đo |
+| `web/app.py` | Web demo |
+| `data/costumehub_items.csv` | 80 sản phẩm CostumeHub (38 áo dài, 28 váy tiệc, 14 phụ kiện) kèm bảng size |
 
-## 6. Bản web chạy thẳng trong trình duyệt
-Bản demo đóng gói cho trình duyệt (mô hình viết lại bằng JavaScript, không cần Python/server)
-nằm trong file `CostumeHub_web.zip` riêng — chỉ cần mở `index.html`.
+Chỉ khi muốn đọc lại sản phẩm + ảnh từ CostumeHub (chạy bằng Docker): `cp .env.example .env` (Windows: `copy`), sửa nếu cần, rồi `python src/export_costumehub.py`.

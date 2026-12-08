@@ -1,15 +1,14 @@
-"""Web demo: gợi ý trang phục + phụ kiện phối cùng cho khách mới bằng NeuMF + số đo (fold-in).
+"""Web demo: khách nhập số đo (+ sở thích) -> mạng MLP chấm điểm mọi trang phục -> gợi ý kèm size phù hợp.
 
   python web/app.py            ->  http://127.0.0.1:5000
 
 Chuẩn bị (một lần):
-  python src/export_costumehub.py          # đọc sản phẩm + ảnh từ CostumeHub
-  python src/simulate_customers.py         # khách mô phỏng (có số đo)
-  python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 \
-      --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
+  python src/simulate_customers.py     # khách mô phỏng có số đo
+  python src/train.py                  # huấn luyện MLP -> runs/web_content.pt
 
-Phần học máy nằm ở src/foldin.py và src/model.py. Web chỉ nhận thông tin khách và hiển thị kết quả.
+Phần học máy nằm ở src/model.py và src/train.py. Web chỉ nhận thông tin khách, gọi mô hình và hiển thị.
 """
+import json
 import os
 import re
 import sys
@@ -20,25 +19,18 @@ from flask import Flask, jsonify, render_template, request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
-from data import body_profile  # noqa: E402
-from foldin import outfit, probs_for, user_vector  # noqa: E402
-from train import load_checkpoint  # noqa: E402
+import data as D  # noqa: E402
+from model import load_model  # noqa: E402
+from train import score_items  # noqa: E402
 
-MODEL_PATH = os.environ.get("WEB_MODEL", os.path.join(ROOT, "runs", "web.pt"))
-ITEMS_PATH = os.path.join(ROOT, "data", "costumehub_items.csv")
-TRAIN_PATH = os.path.join(ROOT, "data", "costumehub_sim.csv")
+MODEL_PATH = os.environ.get("WEB_MODEL", os.path.join(ROOT, "runs", "web_content.pt"))
 TOP_K = 9
-OCCASIONS = {                                   # nhãn hiển thị -> biểu thức khớp trường Occasion
-    "Đám cưới, ăn hỏi": r"cưới|ăn hỏi", "Kỷ yếu, tốt nghiệp": r"kỷ yếu|tốt nghiệp", "Tết, lễ hội": r"tết|lễ hội",
-    "Dạ tiệc, sự kiện": r"dạ tiệc|sự kiện", "Chụp ảnh, du lịch": r"chụp ảnh|du lịch",
-}
 TYPES = ["Áo dài", "Váy tiệc"]                  # loại trang phục chính
 COLORS = {                                      # màu hiển thị -> (từ khóa trong tên sản phẩm, mã màu chấm tròn)
     "Đỏ": (r"đỏ", "#c0392b"), "Hồng": (r"hồng", "#e8a0b4"), "Tím": (r"tím", "#7d4e9e"),
     "Trắng": (r"trắng|ngà", "#f4f1ea"), "Cam": (r"cam", "#e07b39"), "Xanh": (r"xanh|navy", "#3f7f9a"),
 }
-
-# ô số đo: (tên, nhãn, ví dụ, nhỏ nhất, lớn nhất) — dùng chung cho kiểm tra ở trình duyệt và máy chủ
+# ô số đo: (tên, nhãn, ví dụ, nhỏ nhất, lớn nhất) - dùng chung cho kiểm tra ở trình duyệt và máy chủ
 FIELDS = [("height", "Chiều cao (cm)", 158, 130, 200), ("weight", "Cân nặng (kg)", 50, 30, 150),
           ("bust", "Vòng 1 – ngực (cm)", 84, 60, 150), ("waist", "Vòng 2 – eo (cm)", 66, 45, 130),
           ("hip", "Vòng 3 – hông (cm)", 90, 60, 160)]
@@ -47,69 +39,106 @@ NAME_RE = re.compile(r"[^\W\d_]+(?: [^\W\d_]+)*")   # chỉ chữ cái (có dấ
 
 app = Flask(__name__)
 
-# ---------------------------------------------------------------- nạp mô hình và dữ liệu một lần
-model, ck = load_checkpoint(MODEL_PATH)
-index = {int(it): i for i, it in enumerate(ck["item_ids"])}
-inv = {v: k for k, v in index.items()}
-items = pd.read_csv(ITEMS_PATH).set_index("item")
-items = items[(items["status"].fillna("Còn trống") == "Còn trống") & items.index.isin(list(index))]
-MAINS = [int(i) for i in items.index if items.loc[i, "type"] != "Phụ kiện"]
-ACCS = [index[int(i)] for i in items.index if items.loc[i, "type"] == "Phụ kiện"]
-pop = np.array(ck["item_pop"], dtype=float)
-_hist = pd.read_csv(TRAIN_PATH)
-_users_of = _hist.groupby("item")["user"].apply(lambda s: set(map(str, s))).to_dict()
-probs_for(model, set(), ck["n_items"], xu=user_vector(model, ck))   # chạy thử một lần để lần gợi ý đầu không bị chậm
+# ---------------------------------------------------------------- nạp mô hình và sản phẩm một lần
+model, ck = load_model(MODEL_PATH)
+items = D.load_items()                                  # 80 sản phẩm còn cho thuê, đúng thứ tự lúc train
+item_X, _, _ = D.item_matrix(items, ck["price_mean"], ck["price_std"])
+pop = np.array(ck["item_pop"])
+MAINS = [k for k in range(len(items)) if items.loc[k, "type"] != "Phụ kiện"]   # web chỉ hiển thị trang phục, không có phụ kiện
+SIZE_KEYS = {"height": "Chiều cao", "bust": "Vòng 1", "waist": "Vòng 2", "hip": "Vòng 3"}
 
 
-def occ_tags(pid):
-    occ = str(items.loc[pid, "occasion"])
-    return [k for k, pat in OCCASIONS.items() if re.search(pat, occ, re.I)]
+def occ_tags(k):
+    return D.occasion_tags(items.loc[k, "occasion"])
 
 
-def color_tags(pid):
-    return [k for k, (pat, _) in COLORS.items() if re.search(pat, str(items.loc[pid, "name"]), re.I)]
+def color_tags(k):
+    return [c for c, (pat, _) in COLORS.items() if re.search(pat, str(items.loc[k, "name"]), re.I)]
 
 
-def card(pid, prob=None):
-    r = items.loc[pid]
-    return {"id": pid, "name": r["name"], "type": r["type"], "occ": occ_tags(pid), "colors": color_tags(pid),
-            "price": f"{int(r['price']):,}đ".replace(",", "."), "price_v": int(r["price"]), "image": "/static/costumehub" + str(r["image"]),
-            "prob": None if prob is None else round(prob * 100)}
+def size_chart(k):
+    """Bảng size của mẫu, ví dụ {"S": {"height": "150-158", "bust": "80-84", ...}, "M": {...}}."""
+    try:
+        return json.loads(items.loc[k, "size_chart"])
+    except (TypeError, ValueError):
+        return {}
 
 
-def reason(pid, liked):
-    best = max(liked, key=lambda l: len(_users_of.get(l, set()) & _users_of.get(pid, set())), default=None)
-    n = len(_users_of.get(best, set()) & _users_of.get(pid, set())) if best else 0
-    if n:
-        return f"{n} khách thích \"{items.loc[best, 'name']}\" cũng thuê mẫu này"
-    return "Hợp với dáng người và gu chung của khách giống bạn"
+def suggest_size(k, meas):
+    """Size gợi ý (QUY TẮC, không phải mô hình học máy): với mỗi size, cộng số cm mà số đo của khách
+    nằm NGOÀI khoảng của size đó (chiều cao, vòng 1, 2, 3 - số nào khách có nhập); chọn size lệch ít nhất.
+    Trả về None nếu mẫu không có bảng size hoặc khách chưa nhập số đo nào dùng được."""
+    chart, used = size_chart(k), {key: v for key, v in meas.items() if v is not None and key in SIZE_KEYS}
+    if not chart or not used:
+        return None
+    best, best_gap = None, None
+    for size, ranges in chart.items():
+        gap = 0.0
+        for key, v in used.items():
+            if key in ranges:
+                lo, hi = (float(x) for x in str(ranges[key]).split("-"))
+                gap += max(0.0, lo - v, v - hi)
+        if best_gap is None or gap < best_gap:
+            best, best_gap = size, gap
+    note = ("vừa với mọi số đo bạn nhập" if best_gap == 0 else
+            f"gần nhất, lệch khoảng {best_gap:g} cm so với bảng size" if best_gap <= 10 else
+            f"lệch {best_gap:g} cm so với bảng size, nên hỏi cửa hàng để chỉnh / may đo")
+    return {"size": best, "note": note, "used": [SIZE_KEYS[key] for key in used]}
+
+
+def card(k, prob=None, meas=None):
+    r = items.loc[k]
+    return {"id": int(k), "name": r["name"], "type": r["type"], "occ": occ_tags(k), "colors": color_tags(k),
+            "occasion": str(r["occasion"]), "status": str(r.get("status") or "Còn trống"),
+            "price": f"{int(r['price']):,}đ".replace(",", "."), "price_v": int(r["price"]),
+            "image": "/static/costumehub" + str(r["image"]), "prob": None if prob is None else round(float(prob) * 100),
+            "chart": size_chart(k), "size": suggest_size(k, meas) if meas else None}
+
+
+def read_measurements():
+    """Số đo hợp lệ khách nhập (None nếu để trống / sai)."""
+    return {key: num(key) for key in ("height", "weight", "bust", "waist", "hip")}
+
+
+def customer_scores(meas):
+    """Số đo -> dáng người -> vector 17 số -> mạng MLP -> xác suất hợp với từng trang phục."""
+    profile = D.body_profile(*(meas[k] for k in ("height", "weight", "bust", "waist", "hip")))
+    return profile, score_items(model, D.user_vector(profile, ck["scaler"]), item_X)
 
 
 def profile_labels(p):
-    out = [p[k] for k in ("voc_dang", "the_trang") if isinstance(p[k], str)]
-    if isinstance(p["dang_3_vong"], str):
-        out.append("dáng " + p["dang_3_vong"])
-    return out
+    out = [p[k] for k in ("voc_dang", "the_trang") if p[k]]
+    return out + (["dáng " + p["dang_3_vong"]] if p["dang_3_vong"] else [])
 
 
 def num(name):
-    """Số đo hợp lệ trong giới hạn, ngược lại None (dùng cho xem trước dáng người)."""
+    """Số đo hợp lệ trong giới hạn, ngược lại None."""
     lim = {k: (lo, hi) for k, _, _, lo, hi in FIELDS}
-    key = {"h": "height", "w": "weight", "b": "bust", "wa": "waist", "hp": "hip"}.get(name, name)
     try:
         v = float((request.values.get(name) or "nan").replace(",", "."))
     except ValueError:
         return None
-    lo, hi = lim.get(key, (0, float("inf")))
+    lo, hi = lim.get(name, (0, float("inf")))
     return v if lo <= v <= hi else None
 
 
-def validate(form, required=()):
+def validate(form):
     """Trả về {tên ô: thông báo lỗi}; rỗng nghĩa là hợp lệ."""
     errors = {}
-    for key, label, _, _, _ in FIELDS:
-        if key in required and not form.get(key, "").strip():
-            errors[key] = f"Vui lòng nhập {label.split(' (')[0].lower()} để được tư vấn phù hợp."
+    for key, label, _, lo, hi in FIELDS:
+        short = label.split(" (")[0]
+        raw = form.get(key, "").strip().replace(",", ".")
+        if not raw:
+            if key in REQUIRED:
+                errors[key] = f"Vui lòng nhập {short.lower()} để được tư vấn phù hợp."
+            continue
+        try:
+            v = float(raw)
+        except ValueError:
+            errors[key] = f"{short} phải là số, không chứa chữ."
+            continue
+        if not lo <= v <= hi:
+            errors[key] = f"{short} phải từ {lo} đến {hi} {label.split('(')[-1].rstrip(')')}."
     name = " ".join(form.get("name", "").split())
     if any(c.isdigit() for c in name):
         errors["name"] = "Tên không được chứa chữ số."
@@ -117,94 +146,66 @@ def validate(form, required=()):
         errors["name"] = "Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt."
     elif len(name) > 40:
         errors["name"] = "Tên tối đa 40 ký tự."
-    for key, label, _, lo, hi in FIELDS:
-        raw = form.get(key, "").strip().replace(",", ".")
-        if not raw or key in errors:
-            continue
-        try:
-            v = float(raw)
-        except ValueError:
-            errors[key] = f"{label.split(' (')[0]} phải là số, không chứa chữ."
-            continue
-        if not lo <= v <= hi:
-            errors[key] = f"{label.split(' (')[0]} phải từ {lo} đến {hi} {label.split('(')[-1].rstrip(')')}."
     return errors
+
+
+def candidates(prefs):
+    """Mẫu chính khớp dịp + loại + màu khách chọn. Không còn mẫu nào thì nới dần: bỏ màu, rồi loại, rồi dịp."""
+    def ok(k, keys):
+        have = {"dip": occ_tags(k), "loai": [items.loc[k, "type"]], "mau": color_tags(k)}
+        return all(not prefs[key] or set(prefs[key]) & set(have[key]) for key in keys)
+    names = {"mau": "màu", "loai": "loại trang phục", "dip": "dịp mặc"}
+    for keys, dropped in ((("dip", "loai", "mau"), []), (("dip", "loai"), ["mau"]), (("dip",), ["mau", "loai"]),
+                          ((), ["mau", "loai", "dip"])):
+        c = [k for k in MAINS if ok(k, keys)]
+        if c:
+            dropped = [names[d] for d in dropped if prefs[d]]
+            return c, (f"Không có mẫu khớp đủ mọi lựa chọn, đã bỏ bớt điều kiện {', '.join(dropped)}." if dropped else "")
+    return MAINS, ""
 
 
 @app.get("/")
 def index_page():
-    return render_template("index.html", products=[card(p) for p in MAINS], occasions=list(OCCASIONS), fields=FIELDS,
-                           required=REQUIRED, types=TYPES, colors=COLORS)
+    return render_template("index.html", occasions=list(D.OCCASIONS), fields=FIELDS, required=REQUIRED,
+                           types=TYPES, colors=COLORS)
 
 
 @app.get("/api/dang-nguoi")
 def api_body():
     """Dáng người suy ra từ số đo (hiển thị ngay khi khách nhập)."""
-    p = body_profile(*(num(k) for k in ("height", "weight", "bust", "waist", "hip")))
-    bmi = None if np.isnan(p["bmi"]) else round(p["bmi"], 1)
-    return jsonify(labels=profile_labels(p), bmi=bmi)
-
-
-def read_customer():
-    """Đọc thông tin khách từ form: (vector số đo, mẫu đã thích, dịp, nhãn dáng người)."""
-    h, w, b, wa, hp = (num(k) for k in ("height", "weight", "bust", "waist", "hip"))
-    liked_ids = [int(x) for x in request.form.getlist("liked") if x.isdigit() and int(x) in index][:5]
-    prefs = {"dip": [o for o in request.form.getlist("dip") if o in OCCASIONS],
-             "loai": [t for t in request.form.getlist("loai") if t in TYPES],
-             "mau": [c for c in request.form.getlist("mau") if c in COLORS]}
-    return user_vector(model, ck, h, w, b, wa, hp), liked_ids, prefs, body_profile(h, w, b, wa, hp)
-
-
-def candidates(prefs, exclude):
-    """Mẫu thỏa dịp + loại + màu khách chọn. Không còn mẫu nào thì nới dần: bỏ màu, rồi loại, rồi dịp."""
-    def ok(p, keys):
-        return all(not prefs[k] or set(prefs[k]) & set(
-            {"dip": occ_tags(p), "loai": [items.loc[p, "type"]], "mau": color_tags(p)}[k]) for k in keys)
-    names = {"mau": "màu", "loai": "loại trang phục", "dip": "dịp mặc"}
-    for keys, dropped in ((("dip", "loai", "mau"), []), (("dip", "loai"), ["mau"]), (("dip",), ["mau", "loai"]), ((), ["mau", "loai", "dip"])):
-        c = [p for p in MAINS if p not in exclude and ok(p, keys)]
-        if c:
-            dropped = [names[k] for k in dropped if prefs[k]]
-            return c, (f"Không có mẫu khớp đủ mọi lựa chọn, đã bỏ bớt điều kiện {', '.join(dropped)}." if dropped else "")
-    return MAINS, ""
-
-
-def outfit_set(pid, liked_ids, xu):
-    """Bộ phối cho mẫu pid: fold-in lại với pid như đã chọn, xếp hạng riêng nhóm phụ kiện."""
-    liked = {index[i] for i in liked_ids}
-    return [card(inv[i], pr) for i, pr in outfit(model, liked, index[pid], ACCS, ck["n_items"], k=2, xu=xu)] if ACCS else []
+    p = D.body_profile(*(num(k) for k in ("height", "weight", "bust", "waist", "hip")))
+    return jsonify(labels=profile_labels(p), bmi=None if p["bmi"] != p["bmi"] else round(p["bmi"], 1))
 
 
 @app.post("/api/goi-y")
 def api_recommend():
-    errors = validate(request.form, REQUIRED)
+    errors = validate(request.form)
     if errors:
         return jsonify(errors=errors), 400
-    xu, liked_ids, prefs, prof = read_customer()
-    prob = probs_for(model, {index[i] for i in liked_ids}, ck["n_items"], xu=xu)
-    cands, relaxed = candidates(prefs, set(liked_ids))
-    results = []
-    for pid in sorted(cands, key=lambda p: -prob[index[p]])[:TOP_K]:
-        c = card(pid, prob[index[pid]])
-        c["reason"] = reason(pid, liked_ids)
-        results.append(c)
-    results[0]["outfit"] = outfit_set(results[0]["id"], liked_ids, xu)      # set phối cho mẫu phù hợp nhất
-    popular = [card(p) for p in sorted(cands, key=lambda p: -pop[index[p]])[:TOP_K]]
-    bmi = None if np.isnan(prof["bmi"]) else round(prof["bmi"], 1)
-    return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(prof), bmi=bmi,
+    # 1-2. số đo -> mạng MLP -> xác suất hợp với từng trang phục
+    meas = read_measurements()
+    profile, prob = customer_scores(meas)
+    # 3. lọc theo sở thích, xếp theo xác suất, kèm size gợi ý
+    prefs = {"dip": [o for o in request.form.getlist("dip") if o in D.OCCASIONS],
+             "loai": [t for t in request.form.getlist("loai") if t in TYPES],
+             "mau": [c for c in request.form.getlist("mau") if c in COLORS]}
+    cands, relaxed = candidates(prefs)
+    results = [card(k, prob[k], meas) for k in sorted(cands, key=lambda k: -prob[k])[:TOP_K]]
+    popular = [card(k, prob[k], meas) for k in sorted(cands, key=lambda k: -pop[k])[:TOP_K]]
+    return jsonify(name=" ".join(request.form.get("name", "").split()), labels=profile_labels(profile),
+                   bmi=None if profile["bmi"] != profile["bmi"] else round(profile["bmi"], 1),
                    occ=prefs["dip"], loai=prefs["loai"], mau=prefs["mau"], relaxed=relaxed,
-                   has_rounds=all(num(k) for k in ("bust", "waist", "hip")),
-                   n_liked=len(liked_ids), results=results, popular=popular)
+                   has_rounds=all(num(k) for k in ("bust", "waist", "hip")), results=results, popular=popular)
 
 
-@app.post("/api/phoi")
-def api_outfit():
-    """Set phối cho một mẫu khác khi khách bấm chọn nó."""
-    if validate(request.form, REQUIRED):
-        return jsonify(outfit=[]), 400
-    xu, liked_ids, _, _ = read_customer()
-    pid = int(request.form.get("item", "0") or 0)
-    return jsonify(outfit=outfit_set(pid, liked_ids, xu) if pid in MAINS else [])
+@app.post("/api/trang-phuc")
+def api_catalog():
+    """Danh sách toàn bộ trang phục. Nếu khách đã nhập số đo hợp lệ thì kèm điểm MLP và size gợi ý."""
+    if validate(request.form):
+        return jsonify(items=[card(k) for k in MAINS], scored=False)
+    meas = read_measurements()
+    _, prob = customer_scores(meas)
+    return jsonify(items=[card(k, prob[k], meas) for k in MAINS], scored=True)
 
 
 if __name__ == "__main__":
