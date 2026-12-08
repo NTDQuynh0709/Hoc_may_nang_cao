@@ -9,8 +9,12 @@ data/*
 # sản phẩm CostumeHub (đã đọc sẵn) để chạy demo mà không cần Docker CostumeHub
 !data/costumehub_items.csv
 !data/costumehub_interactions.csv
+# dữ liệu mô phỏng + mô hình đã train sẵn (seed 0) để giải nén là chạy web, kết quả luôn như nhau
+!data/costumehub_sim.csv
+!data/costumehub_sim_users.csv
 runs/*
 !runs/.gitkeep
+!runs/web_content.pt
 
 .env
 

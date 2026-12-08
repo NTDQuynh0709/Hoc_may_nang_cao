@@ -104,7 +104,7 @@ tests/smoke_test.py       kiểm tra tự động toàn bộ quy trình
 report/                   báo cáo Word (CHƯA cập nhật theo bản đơn giản này)
 ```
 
-File sinh ra khi chạy (không có trong repo): `data/costumehub_sim.csv`, `data/costumehub_sim_users.csv`, `runs/web_content.pt`.
+Có sẵn trong gói (tạo bằng seed 0, chạy lại cho ra y hệt): `data/costumehub_sim.csv`, `data/costumehub_sim_users.csv` (dữ liệu mô phỏng) và `runs/web_content.pt` (mô hình đã train). Vì vậy chỉ cần `python web/app.py` là chạy được.
 
 ---
 
@@ -118,9 +118,11 @@ python -m venv .venv
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 
-python src/simulate_customers.py       # 1. sinh khách mô phỏng
-python src/train.py                    # 2. huấn luyện + đánh giá (vài giây)
-python web/app.py                      # 3. mở http://127.0.0.1:5000
+python web/app.py                      # mở http://127.0.0.1:5000 (dữ liệu + mô hình có sẵn)
+
+# (tùy chọn) tạo lại từ đầu, seed 0 nên ra đúng các file có sẵn:
+python src/simulate_customers.py       # sinh khách mô phỏng
+python src/train.py                    # huấn luyện + đánh giá (vài giây), ghi đè runs/web_content.pt
 
 python tests/smoke_test.py             # (tùy chọn) kiểm tra tự động, phải ra "OK"
 ```

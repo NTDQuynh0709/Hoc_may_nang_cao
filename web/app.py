@@ -40,6 +40,8 @@ NAME_RE = re.compile(r"[^\W\d_]+(?: [^\W\d_]+)*")   # chỉ chữ cái (có dấ
 app = Flask(__name__)
 
 # ---------------------------------------------------------------- nạp mô hình và sản phẩm một lần
+if not os.path.exists(MODEL_PATH):
+    sys.exit(f"Không tìm thấy mô hình {MODEL_PATH}.\nBản nộp đã có sẵn runs/web_content.pt; nếu lỡ xóa, chạy lại: python src/train.py")
 model, ck = load_model(MODEL_PATH)
 items = D.load_items()                                  # 80 sản phẩm còn cho thuê, đúng thứ tự lúc train
 item_X, _, _ = D.item_matrix(items, ck["price_mean"], ck["price_std"])
