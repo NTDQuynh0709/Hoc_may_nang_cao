@@ -1,261 +1,200 @@
-"""Huấn luyện và đánh giá GMF / MLP / NeuMF (+ bản có đặc trưng phụ) / baseline phổ biến.
+"""Huấn luyện và đánh giá mạng MLP gợi ý trang phục.
 
-Ví dụ:
-  python src/train.py --data rtr --path data/renttherunway_final_data.json.gz --model pop
-  python src/train.py --data rtr --path data/renttherunway_final_data.json.gz --model gmf --save runs/gmf.pt
-  python src/train.py --data rtr --path data/renttherunway_final_data.json.gz --model neumf \
-      --pretrain-gmf runs/gmf.pt --pretrain-mlp runs/mlp.pt --lr 0.0005 --save runs/neumf.pt
-  python src/train.py --data rtr --path ... --model neumf_f --save runs/neumf_f.pt   # + số đo, loại đồ
+  python src/train.py                      # dùng data/costumehub_sim.csv, lưu runs/web_content.pt
 
-Mô hình để đưa lên web: thêm --full (train trên TOÀN BỘ dữ liệu, số epoch cố định, không đánh giá):
-  python src/train.py --data costumehub --path data/costumehub_interactions.csv --model neumf --full --epochs 8 --save runs/web.pt
+Các bước:
+  1. Đọc dữ liệu, chia KHÁCH thành 3 tập: 70% train / 10% validation / 20% test.
+     - train      : dùng để cập nhật trọng số.
+     - validation : dùng để chọn số epoch (dừng sớm - early stopping).
+     - test       : chỉ dùng MỘT LẦN ở cuối để báo cáo kết quả. Khách test không xuất hiện lúc
+                    train và lúc chọn epoch, giống khách mới vào web: mô hình chỉ biết số đo của họ.
+  2. Tạo mẫu huấn luyện: mỗi lượt thuê là 1 mẫu dương (nhãn 1); với mỗi mẫu dương lấy ngẫu nhiên
+     4 trang phục khách CHƯA thuê làm mẫu âm (nhãn 0) - "negative sampling", lấy lại mỗi epoch.
+  3. Huấn luyện: mini-batch 256 -> lan truyền thuận -> loss BCE -> lan truyền ngược -> Adam cập nhật.
+     Sau mỗi epoch tính val_loss; giữ lại trọng số có val_loss nhỏ nhất, dừng khi val_loss không giảm
+     thêm trong `patience` epoch liên tiếp.
+  4. Đánh giá trên khách test: xếp hạng 66 trang phục theo điểm, lấy 10 mẫu đầu,
+     tính Recall@10 và NDCG@10, so với gợi ý theo độ phổ biến (mọi khách nhận cùng một danh sách).
+  5. Lưu mô hình + thông số chuẩn hóa + cấu hình huấn luyện vào runs/web_content.pt cho web dùng.
+
+Tùy chọn cho thí nghiệm so sánh (src/experiments.py):
+  --hidden 16   : mặc định, 1 tầng ẩn 16 nơ-ron;  --hidden 32,16,8 : 3 tầng ẩn
+  --hidden ""   : không có tầng ẩn = hồi quy logistic (mô hình tuyến tính)
+  --no-body     : bỏ số đo (vector khách toàn 0) để xem số đo có giúp ích không
 """
 import argparse
-import csv
+import copy
 import os
 import sys
-import time
 
 import numpy as np
 import torch
 from torch import nn
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import data as D  # noqa: E402
-import metrics as M  # noqa: E402
-from model import GMF, MLP, MODELS, SideFeatures, build  # noqa: E402
+from model import ContentMLP  # noqa: E402
 
 
-def parse_args(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--data", choices=["rtr", "costumehub"], required=True)
-    p.add_argument("--path", required=True)
-    p.add_argument("--model", choices=["pop", *MODELS], default="neumf")
-    p.add_argument("--min-interactions", type=int, default=3)
-    p.add_argument("--dim", type=int, default=16, help="kích thước embedding GMF")
-    p.add_argument("--layers", default="64,32,16,8", help="kích thước các tầng MLP (số đầu = embedding)")
-    p.add_argument("--dropout", type=float, default=0.0)
-    p.add_argument("--num-neg", type=int, default=4, help="số mẫu âm cho mỗi mẫu dương khi train")
-    p.add_argument("--epochs", type=int, default=20)
-    p.add_argument("--batch-size", type=int, default=256)
-    p.add_argument("--lr", type=float, default=0.001)
-    p.add_argument("--weight-decay", type=float, default=0.0)
-    p.add_argument("--patience", type=int, default=3, help="early stopping theo NDCG validation")
-    p.add_argument("--topk", type=int, default=10)
-    p.add_argument("--pretrain-gmf")
-    p.add_argument("--pretrain-mlp")
-    p.add_argument("--full", action="store_true",
-                   help="train trên toàn bộ dữ liệu (cho web), không chia val/test, không early stopping")
-    p.add_argument("--no-full-eval", action="store_true", help="bỏ đánh giá trên toàn bộ item (nhanh hơn)")
-    p.add_argument("--no-user-features", action="store_true",
-                   help="mô hình *_f chỉ dùng đặc trưng trang phục, bỏ số đo khách (để so sánh)")
-    p.add_argument("--save", help="đường dẫn lưu checkpoint tốt nhất (.pt)")
-    p.add_argument("--log", help="CSV ghi loss/metric từng epoch (mặc định cạnh --save)")
-    p.add_argument("--seed", type=int, default=42, help="seed khởi tạo trọng số + lấy mẫu âm khi train")
-    p.add_argument("--data-seed", type=int, default=0,
-                   help="seed chia dữ liệu + chọn ứng viên đánh giá (giữ cố định khi so sánh mô hình)")
-    p.add_argument("--quiet", action="store_true")
-    return p.parse_args(argv)
+# ------------------------------------------------------------------ tạo mẫu huấn luyện
+
+def make_samples(rented, user_vecs, item_X, num_neg, rng):
+    """rented: {khách: tập chỉ số trang phục đã thuê}. Trả về X (n, 27) và nhãn y (n,)."""
+    n_items = len(item_X)
+    X, y = [], []
+    for u, pos in rented.items():
+        not_rented = np.array([i for i in range(n_items) if i not in pos])
+        for i in pos:
+            X.append(np.concatenate([user_vecs[u], item_X[i]]))                # mẫu dương
+            y.append(1.0)
+            for j in rng.choice(not_rented, size=min(num_neg, len(not_rented)), replace=False):
+                X.append(np.concatenate([user_vecs[u], item_X[j]]))            # mẫu âm
+                y.append(0.0)
+    return torch.tensor(np.array(X)), torch.tensor(np.array(y, dtype=np.float32))
 
 
-def sides_of(ds):
-    us = SideFeatures(ds.user_feat.cat, ds.user_feat.cards, ds.user_feat.num) if ds.user_feat else None
-    it = SideFeatures(ds.item_feat.cat, ds.item_feat.cards, ds.item_feat.num) if ds.item_feat else None
-    return us, it
+# ------------------------------------------------------------------ xếp hạng và độ đo
+
+def rank_items(scores, pop):
+    """Chỉ số trang phục xếp theo điểm MLP giảm dần. Các mẫu BẰNG ĐIỂM (cùng loại, cùng dịp, cùng giá
+    nên vector đầu vào giống hệt nhau) được xếp tiếp theo độ phổ biến trong tập train."""
+    return list(np.lexsort((-np.asarray(pop), -np.asarray(scores))))
+
+
+def recall_ndcg_at_10(ranked, targets):
+    """ranked: chỉ số trang phục xếp từ cao xuống thấp; targets: các mẫu khách đã thuê.
+    Recall@10 = số mẫu đúng trong top 10 / min(10, số mẫu đã thuê).
+    NDCG@10   = như Recall nhưng mẫu đúng đứng càng cao càng được nhiều điểm (chia log2(hạng + 1))."""
+    hits = [1.0 if i in targets else 0.0 for i in ranked[:10]]
+    dcg = sum(h / np.log2(r + 2) for r, h in enumerate(hits))
+    idcg = sum(1 / np.log2(r + 2) for r in range(min(10, len(targets))))
+    return sum(hits) / min(10, len(targets)), dcg / idcg
 
 
 @torch.no_grad()
-def score_candidates(model, users, cands, device, batch=8192):
+def score_items(model, user_vec, item_X):
+    """Điểm phù hợp (0..1, đầu ra sigmoid) của khách với từng trang phục: 1 lần lan truyền thuận cho mọi mẫu."""
+    x = torch.tensor(np.hstack([np.tile(user_vec, (len(item_X), 1)), item_X]))
+    return torch.sigmoid(model(x)).numpy()
+
+
+@torch.no_grad()
+def eval_loss(model, loss_fn, X, y):
     model.eval()
-    n, c = cands.shape
-    u = torch.as_tensor(np.repeat(users, c), device=device)
-    i = torch.as_tensor(cands.reshape(-1), device=device)
-    out = torch.cat([model(u[s:s + batch], i[s:s + batch]) for s in range(0, len(u), batch)])
-    return out.view(n, c).cpu().numpy()
+    return loss_fn(model(X), y).item()
 
 
-def model_score_all(model, n_items, device):
-    @torch.no_grad()
-    def fn(users):
-        model.eval()
-        items = torch.arange(n_items, device=device)
-        u = torch.as_tensor(np.repeat(users, n_items), device=device)
-        return model(u, items.repeat(len(users))).view(len(users), n_items).cpu().numpy()
-    return fn
+# ------------------------------------------------------------------ chương trình chính
 
-
-def full_eval(ds, score_fn, k):
-    """Xếp hạng item test giữa mọi item, bỏ item khách đã thuê trong train và item validation."""
-    val_item = np.full(ds.n_users, -1)
-    val_item[ds.val[:, 0]] = ds.val[:, 1]
-
-    def exclude(u):
-        ex = ds.train_pos[u]
-        return ex | {val_item[u]} if val_item[u] >= 0 else ex
-
-    return M.from_ranks(M.full_ranks(score_fn, ds.test, exclude, ds.n_items, chunk=64), k, prefix="full_")
-
-
-def candidate_loss(logits):
-    """BCE trên tập ứng viên: cột 0 nhãn 1, còn lại nhãn 0 (để vẽ train/val loss)."""
-    t = torch.as_tensor(logits)
-    y = torch.zeros_like(t)
-    y[:, 0] = 1
-    return nn.functional.binary_cross_entropy_with_logits(t, y).item()
-
-
-def load_checkpoint(path, device="cpu"):
-    ckpt = torch.load(path, map_location=device, weights_only=False)
-    a, spec = ckpt["args"], ckpt.get("feat_spec") or {}
-    us = SideFeatures.from_spec(spec["user"]) if spec.get("user") else None
-    it = SideFeatures.from_spec(spec["item"]) if spec.get("item") else None
-    model = build(a["model"], ckpt["n_users"], ckpt["n_items"], a["dim"],
-                  tuple(int(x) for x in a["layers"].split(",")), a["dropout"], us, it)
-    model.load_state_dict(ckpt["state"])
-    return model, ckpt
+def split_users(users, val_ratio, test_ratio, rng):
+    """Chia danh sách khách thành 3 tập rời nhau (train / validation / test)."""
+    users = list(rng.permutation(users))
+    n_test, n_val = int(len(users) * test_ratio), int(len(users) * val_ratio)
+    return set(users[n_test + n_val:]), set(users[n_test:n_test + n_val]), set(users[:n_test])
 
 
 def main(argv=None):
-    args = parse_args(argv)
-    say = (lambda *x, **k: None) if args.quiet else print
-    torch.manual_seed(args.seed)
-    rng = np.random.default_rng(args.seed)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    layers = tuple(int(x) for x in args.layers.split(","))
-    k = args.topk
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--path", default=os.path.join(D.DATA, "costumehub_sim.csv"))
+    p.add_argument("--save", default=os.path.join(D.ROOT, "runs", "web_content.pt"))
+    p.add_argument("--hidden", default="16", help='số nơ-ron các tầng ẩn; "" = hồi quy logistic')
+    p.add_argument("--max-epochs", type=int, default=50, help="số epoch tối đa")
+    p.add_argument("--patience", type=int, default=5, help="dừng khi val_loss không giảm trong ngần này epoch")
+    p.add_argument("--batch-size", type=int, default=256)
+    p.add_argument("--lr", type=float, default=0.005, help="tốc độ học của Adam")
+    p.add_argument("--weight-decay", type=float, default=1e-5, help="hệ số điều chuẩn L2")
+    p.add_argument("--num-neg", type=int, default=4, help="số mẫu âm cho mỗi mẫu dương")
+    p.add_argument("--val-ratio", type=float, default=0.1, help="tỉ lệ khách validation")
+    p.add_argument("--test-ratio", type=float, default=0.2, help="tỉ lệ khách test")
+    p.add_argument("--no-body", action="store_true", help="bỏ số đo khách (thí nghiệm so sánh)")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--quiet", action="store_true")
+    a = p.parse_args(argv)
+    say = (lambda *x: None) if a.quiet else print
+    torch.manual_seed(a.seed)
+    rng = np.random.default_rng(a.seed)
+    hidden = tuple(int(x) for x in a.hidden.split(",") if x.strip())
 
-    t0 = time.time()
-    interactions, user_meta, item_meta = D.load(args.data, args.path)
-    # CostumeHub: đưa mọi mẫu trong kho vào mô hình (kể cả mẫu chưa ai thuê)
-    ds = D.prepare(interactions, args.min_interactions, args.data_seed, user_meta, item_meta,
-                   all_items=args.data == "costumehub")
-    say(f"Dữ liệu: {ds.n_users} khách, {ds.n_items} trang phục, {len(ds.train)} tương tác train "
-        f"(độ thưa {1 - (len(ds.train) + 2 * ds.n_users) / (ds.n_users * ds.n_items):.4%}) "
-        f"- {time.time() - t0:.1f}s")
-    if args.full:
-        ds = D.merge_all(ds)
-        say(f"--full: train trên toàn bộ {len(ds.train)} tương tác, {args.epochs} epoch, không đánh giá.")
-    else:
-        val_u, val_c = D.eval_candidates(ds, "val", seed=args.data_seed)
-        test_u, test_c = D.eval_candidates(ds, "test", seed=args.data_seed + 1)
+    # 1. dữ liệu, chia khách train / validation / test
+    rents, users, items = D.load(a.path)
+    index = {it: k for k, it in enumerate(items["item"])}                  # mã trang phục -> chỉ số 0..79
+    rented = rents.groupby("user")["item"].apply(lambda s: {index[i] for i in s}).to_dict()
+    tr, va, te = split_users(sorted(rented), a.val_ratio, a.test_ratio, rng)
+    train_r = {u: s for u, s in rented.items() if u in tr}
+    val_r = {u: s for u, s in rented.items() if u in va}
+    test_r = {u: s for u, s in rented.items() if u in te}
 
-    if args.model == "pop":
-        if args.full:
-            raise SystemExit("--full không áp dụng cho baseline phổ biến.")
-        res = {s: M.evaluate(ds.item_pop[c].astype(float), k) for s, c in (("val", val_c), ("test", test_c))}
-        if not args.no_full_eval:
-            res["test"].update(full_eval(ds, lambda us: np.tile(ds.item_pop.astype(float), (len(us), 1)), k))
-        say("val", res["val"])
-        say("test", res["test"])
-        return {"model": "pop", "val": res["val"], "test": res["test"], "epochs": 0, "best_epoch": 0,
-                "seconds": 0.0, "params": 0}
+    scaler = D.fit_scaler(users.loc[list(train_r)])                         # chỉ dùng số liệu của khách train
+    user_vecs = {u: D.user_vector(users.loc[u], scaler) for u in rented}
+    if a.no_body:
+        user_vecs = {u: np.zeros_like(v) for u, v in user_vecs.items()}
+    item_X = D.item_matrix(items)
+    n_in = D.N_USER_FEATURES + item_X.shape[1]
+    say(f"Dữ liệu: {len(items)} trang phục; khách: {len(train_r)} train, {len(val_r)} validation, {len(test_r)} test; "
+        f"{sum(map(len, train_r.values()))} lượt thuê train. Đầu vào MLP: {n_in} số.")
 
-    us, it = sides_of(ds) if args.model.endswith("_f") else (None, None)
-    if args.no_user_features:
-        us = None
-    model = build(args.model, ds.n_users, ds.n_items, args.dim, layers, args.dropout, us, it).to(device)
-    if args.model == "neumf" and args.pretrain_gmf and args.pretrain_mlp:
-        g, _ = load_checkpoint(args.pretrain_gmf)
-        m, _ = load_checkpoint(args.pretrain_mlp)
-        assert isinstance(g, GMF) and isinstance(m, MLP), "pretrain phải là checkpoint GMF và MLP"
-        model.load_pretrained(g, m)
-        say("Đã khởi tạo NeuMF từ GMF + MLP đã train.")
-
-    t_start = time.time()
-    # Weight decay của Adam cộng λ·θ vào gradient của MỌI dòng embedding ở mỗi bước, kể cả dòng không có
-    # trong batch; Adam chuẩn hóa bước nên các dòng đó bị kéo về 0 khoảng lr mỗi bước, bất kể λ nhỏ cỡ nào
-    # (GMF seed 3 từng sập về toàn 0). Vì vậy: embedding không dùng weight decay của Adam, thay bằng phạt L2
-    # trên đúng các dòng được tra trong batch (cộng vào loss); các tầng Linear vẫn dùng weight decay.
-    embs = [m for m in model.modules() if isinstance(m, nn.Embedding)]
-    emb_ids = {id(p) for m in embs for p in m.parameters()}
-    opt = torch.optim.Adam([
-        {"params": [p for p in model.parameters() if id(p) not in emb_ids], "weight_decay": args.weight_decay},
-        {"params": [p for p in model.parameters() if id(p) in emb_ids], "weight_decay": 0.0},
-    ], lr=args.lr)
-    looked_up = []
-    hooks = [m.register_forward_hook(lambda m_, _inp, out: looked_up.append(out) if m_.training else None)
-             for m in embs]
-    loss_fn = nn.BCEWithLogitsLoss()
-    key = f"NDCG@{k}"
-    best, best_state, bad, history = -1.0, None, 0, []
-
-    for epoch in range(1, args.epochs + 1):
-        t0 = time.time()
+    # 2-3. huấn luyện, dừng sớm theo val_loss
+    model = ContentMLP(n_in, hidden)
+    n_params = sum(p.numel() for p in model.parameters())
+    say(f"Mạng {n_in} -> {' -> '.join(map(str, hidden + (1,)))}, {n_params} tham số")
+    opt = torch.optim.Adam(model.parameters(), lr=a.lr, weight_decay=a.weight_decay)
+    loss_fn = nn.BCEWithLogitsLoss()                      # sigmoid + binary cross-entropy
+    X_val, y_val = make_samples(val_r, user_vecs, item_X, a.num_neg, np.random.default_rng(a.seed + 1))
+    history, best, best_state, bad = [], (None, float("inf")), None, 0
+    for epoch in range(1, a.max_epochs + 1):
         model.train()
-        u, i, y = D.training_samples(ds, args.num_neg, rng)
-        perm = rng.permutation(len(y))
-        u, i, y = (torch.as_tensor(a[perm], device=device) for a in (u, i, y))
+        X, y = make_samples(train_r, user_vecs, item_X, a.num_neg, rng)   # mẫu âm mới mỗi epoch
+        perm = torch.randperm(len(y))
         total = 0.0
-        for s in range(0, len(y), args.batch_size):       # mini-batch: forward -> loss -> backward -> cập nhật
-            sl = slice(s, s + args.batch_size)
-            looked_up.clear()
-            loss = loss_fn(model(u[sl], i[sl]), y[sl])
-            if args.weight_decay:                              # L2 trên các embedding của batch
-                loss = loss + args.weight_decay * sum(e.pow(2).sum(-1).mean() for e in looked_up)
+        for s in range(0, len(y), a.batch_size):
+            idx = perm[s:s + a.batch_size]
+            loss = loss_fn(model(X[idx]), y[idx])          # lan truyền thuận + tính loss
             opt.zero_grad()
-            loss.backward()
-            opt.step()
-            total += loss.item() * len(y[sl])
-        row = {"epoch": epoch, "train_loss": total / len(y)}
-
-        if args.full:
-            history.append(row)
-            say(f"epoch {epoch:2d}  train_loss {row['train_loss']:.4f}  ({time.time() - t0:.1f}s)")
-            best_state = {kk: v.detach().cpu().clone() for kk, v in model.state_dict().items()}
-            continue
-
-        val_scores = score_candidates(model, val_u, val_c, device)
-        res = M.evaluate(val_scores, k)
-        row.update({"val_loss": candidate_loss(val_scores), **res})
-        history.append(row)
-        say(f"epoch {epoch:2d}  train_loss {row['train_loss']:.4f}  val_loss {row['val_loss']:.4f}  "
-            + "  ".join(f"{kk} {v:.4f}" for kk, v in res.items()) + f"  ({time.time() - t0:.1f}s)")
-
-        if res[key] > best:
-            best, bad = res[key], 0
-            best_state = {kk: v.detach().cpu().clone() for kk, v in model.state_dict().items()}
+            loss.backward()                                # lan truyền ngược: tính gradient
+            opt.step()                                     # Adam cập nhật trọng số
+            total += loss.item() * len(idx)
+        val_loss = eval_loss(model, loss_fn, X_val, y_val)
+        history.append((epoch, total / len(y), val_loss))
+        mark = ""
+        if val_loss < best[1]:
+            best, best_state, bad, mark = (epoch, val_loss), copy.deepcopy(model.state_dict()), 0, "  *"
         else:
             bad += 1
-            if bad >= args.patience:
-                say(f"Early stopping: {key} validation không tăng sau {args.patience} epoch.")
-                break
+        say(f"epoch {epoch:2d}  train_loss {total / len(y):.4f}  val_loss {val_loss:.4f}{mark}")
+        if bad >= a.patience:
+            say(f"val_loss không giảm trong {a.patience} epoch -> dừng sớm.")
+            break
+    model.load_state_dict(best_state)                      # trọng số tốt nhất trên validation
+    say(f"Chọn mô hình ở epoch {best[0]} (val_loss nhỏ nhất = {best[1]:.4f}).")
 
-    model.load_state_dict(best_state)
-    for h in hooks:
-        h.remove()
-    test, val_best = None, None
-    if not args.full:
-        test = M.evaluate(score_candidates(model, test_u, test_c, device), k)
-        if not args.no_full_eval:
-            test.update(full_eval(ds, model_score_all(model, ds.n_items, device), k))
-        val_best = max(history, key=lambda r: r[key])
-        say("test", test)
+    # 4. đánh giá MỘT LẦN trên khách test, so với gợi ý phổ biến
+    X_test, y_test = make_samples(test_r, user_vecs, item_X, a.num_neg, np.random.default_rng(a.seed + 2))
+    test_loss = eval_loss(model, loss_fn, X_test, y_test)
+    pop = np.bincount([i for s in train_r.values() for i in s], minlength=len(items)).astype(float)
+    pop_rank = list(np.argsort(-pop, kind="stable"))
+    res = {"MLP": [], "Phổ biến": []}
+    for u, targets in test_r.items():
+        res["MLP"].append(recall_ndcg_at_10(rank_items(score_items(model, user_vecs[u], item_X), pop), targets))
+        res["Phổ biến"].append(recall_ndcg_at_10(pop_rank, targets))
+    result = {name: {"Recall@10": float(np.mean([r for r, _ in v])), "NDCG@10": float(np.mean([n for _, n in v]))}
+              for name, v in res.items()}
+    say(f"test_loss {test_loss:.4f}")
+    for name, r in result.items():
+        say(f"{name:9s} Recall@10 {r['Recall@10']:.4f}  NDCG@10 {r['NDCG@10']:.4f}  ({len(test_r)} khách test)")
 
-    if args.save:
-        os.makedirs(os.path.dirname(os.path.abspath(args.save)), exist_ok=True)
-        torch.save({
-            "args": vars(args), "state": best_state, "n_users": ds.n_users, "n_items": ds.n_items,
-            "user_ids": ds.user_ids, "item_ids": ds.item_ids,
-            "feat_spec": {"user": SideFeatures.spec(ds.user_feat) if us else None,
-                          "item": SideFeatures.spec(ds.item_feat) if it else None},
-            "seen": [sorted(s) for s in (ds.train_pos if args.full else ds.all_pos)],
-            "item_pop": ds.item_pop.tolist(), "full": args.full,
-            "val_best": best, "test": test,
-        }, args.save)
-        say("Đã lưu", args.save)
-
-    log = args.log or (os.path.splitext(args.save)[0] + "_log.csv" if args.save else None)
-    if log and history:
-        with open(log, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(history[-1]))
-            w.writeheader()
-            w.writerows(history)
-
-    return {"model": args.model, "test": test, "epochs": len(history),
-            "best_epoch": history.index(val_best) + 1 if val_best else len(history),
-            "val": {kk: val_best[kk] for kk in (f"HR@{k}", key)} if val_best else None,
-            "seconds": round(time.time() - t_start, 1),
-            "params": sum(p.numel() for p in model.parameters())}
+    # 5. lưu mô hình + cấu hình (web đọc lại để hiển thị đúng thông số đã dùng)
+    config = {"lr": a.lr, "batch_size": a.batch_size, "weight_decay": a.weight_decay, "num_neg": a.num_neg,
+              "max_epochs": a.max_epochs, "patience": a.patience, "best_epoch": best[0], "best_val_loss": best[1],
+              "epochs_run": len(history), "seed": a.seed, "no_body": a.no_body,
+              "n_train": len(train_r), "n_val": len(val_r), "n_test": len(test_r)}
+    os.makedirs(os.path.dirname(os.path.abspath(a.save)), exist_ok=True)
+    torch.save({"state": model.state_dict(), "n_in": n_in, "hidden": hidden, "n_params": n_params,
+                "scaler": scaler,
+                "item_pop": pop.tolist(), "result": result, "test_loss": test_loss,
+                "history": history, "config": config}, a.save)
+    say("Đã lưu", a.save)
+    return {**result, "test_loss": test_loss, "val_loss": best[1], "best_epoch": best[0], "history": history,
+            "n_params": n_params}
 
 
 if __name__ == "__main__":

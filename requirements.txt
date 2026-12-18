@@ -1,12 +1,11 @@
-# PyTorch bản CPU (nhẹ hơn):  pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Đã kiểm tra với Python 3.13 (cần Python 3.10+).
+# PyTorch bản CPU (nhẹ hơn), nên cài trước:  pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch>=2.2
 numpy>=1.26
 pandas>=2.1
-matplotlib>=3.8
 # web demo (web/app.py)
 flask>=3.0
-# sinh báo cáo Word (report/build_report.py)
-python-docx>=1.1
-# chỉ cần khi kết nối trực tiếp CSDL (không qua Docker)
-sqlalchemy>=2.0
-psycopg2-binary>=2.9
+# vẽ hình cho báo cáo (src/experiments.py)
+matplotlib>=3.8
+
+# --- Tùy chọn, KHÔNG cần để chạy hệ thống ---

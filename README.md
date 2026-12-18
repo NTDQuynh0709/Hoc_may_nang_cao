@@ -2,169 +2,153 @@
 
 Đề tài môn **Học máy nâng cao**: *Xây dựng hệ thống gợi ý trang phục cá nhân hóa bằng mạng nơ-ron perceptron nhiều lớp (MLP) kết hợp số đo cơ thể.*
 
-Thuật toán chính là **perceptron và mạng MLP huấn luyện bằng lan truyền ngược** (đã học), tổ chức theo mô hình Neural Collaborative Filtering (NCF, He et al. 2017).
-
-Dự án độc lập. Chỉ **đọc** danh sách sản phẩm và ảnh từ website CostumeHub để làm demo, không ghi gì vào CostumeHub.
-
-| Phần | Dữ liệu | Mục đích |
-|---|---|---|
-| **Thực nghiệm chính** | Rent the Runway: 192.544 lượt thuê thật | So sánh GMF / MLP / NeuMF / bản có số đo với baseline, đánh giá đúng quy trình |
-| **Demo** | 80 sản phẩm CostumeHub + 300 khách mô phỏng có số đo | Web: khách nhập số đo, chọn dịp và vài mẫu thích → mô hình gợi ý trang phục + phụ kiện phối cùng |
+Khách nhập số đo cơ thể. Mạng MLP chấm điểm mức hợp giữa **dáng người** của khách và **kiểu dáng** của từng trang phục trên website CostumeHub, rồi gợi ý các mẫu điểm cao nhất kèm **size gợi ý**.
 
 ---
 
-## 1. Thuật toán học máy sử dụng
+## 1. Ý tưởng: dáng người × kiểu dáng trang phục
 
-### Mô hình
-| # | Thuật toán | Vai trò | File |
-|---|---|---|---|
-| 1 | **Lọc cộng tác với phản hồi ngầm** | Dự đoán khách có thuê mẫu i không (phân loại nhị phân), chỉ từ lịch sử thuê | `data.py` |
-| 2 | **Embedding** | Vector học được cho mỗi khách và mỗi mẫu, tương đương lớp tuyến tính trên vector one-hot | `model.py` |
-| 3 | **GMF** | Tích từng phần tử của 2 embedding → 1 nơ-ron. Tuyến tính, tổng quát hóa Matrix Factorization | `model.py` |
-| 4 | **MLP** | Nối 2 embedding → tầng ẩn ReLU 64→32→16→8. Học quan hệ phi tuyến | `model.py` |
-| 5 | **NeuMF** | Ghép GMF + MLP → nơ-ron sigmoid | `model.py` |
-| 6 | **Pre-training NeuMF** | Khởi tạo từ GMF và MLP đã train | `model.py` |
-| 7 | **NeuMF + đặc trưng** (mở rộng) | Nhánh MLP nhận thêm số đo khách (dáng người, chiều cao, cân nặng, vòng ngực, tuổi) và loại trang phục | `model.py` |
-| 8 | **Fold-in cho khách mới** | Giữ nguyên mô hình, chỉ học vector của khách mới từ vài mẫu họ chọn bằng BCE + lan truyền ngược | `foldin.py` |
-| 8b | **Số đo → dáng người** | Chiều cao, cân nặng, 3 vòng → vóc dáng, thể trạng (BMI), dáng 3 vòng (quả lê, đồng hồ cát…); số đo chuẩn hóa z-score, nhãn dùng embedding, đưa vào nhánh MLP | `data.py: body_profile` |
-| 9 | **Gợi ý phối đồ** | Coi như khách đã chọn món chính, fold-in lại, xếp hạng riêng nhóm phụ kiện | `foldin.py` |
-| 10 | **Baseline phổ biến** | Mốc so sánh | `train.py` |
+Số đo không quyết định khách đi dịp nào hay cần áo dài hay váy, vì đó là nhu cầu của khách. Số đo quyết định **kiểu dáng nào hợp**: người nhỏ nhắn hợp váy ngắn/midi, dáng quả lê hợp phom xòe chữ A, người cao hợp váy dài… Vì vậy hệ thống có 3 phần:
 
-### Huấn luyện
-| # | Kỹ thuật | Chi tiết |
+| Thành phần | Vai trò | Phương pháp |
 |---|---|---|
-| 11 | Binary cross-entropy | Hàm mất mát |
-| 12 | Negative sampling | 4 mẫu âm / 1 mẫu dương, lấy lại mỗi epoch |
-| 13 | Lan truyền ngược + Adam | Mini-batch 256 |
-| 14 | Khởi tạo Xavier, bias 0 | Tránh ReLU "chết" |
-| 15 | Early stopping | Theo NDCG@10 validation, patience 3 |
-| 16 | Điều chuẩn L2 | Phạt L2 trên các embedding có trong batch (cộng vào loss) + weight decay cho tầng Linear; chống overfitting |
-| 17 | Dò siêu tham số | lr × weight decay, riêng từng mô hình, theo validation |
+| Dịp mặc, loại trang phục | Lọc theo lựa chọn của khách | Lọc theo điều kiện |
+| **Mạng MLP** | Xếp hạng trang phục theo mức hợp dáng người × kiểu dáng | **Học máy (trọng tâm)** |
+| Size gợi ý | Chọn size theo bảng size của từng mẫu | Quy tắc so sánh, không phải học máy |
+
+Phần học máy là bài toán **phân loại nhị phân** (học có giám sát): với một cặp (khách, trang phục), dự đoán khách có thuê trang phục đó không.
+
+```
+ số đo khách ──► dáng người ──► 17 số ─┐
+                                       ├─► 27 số ─► tầng ẩn 16 nơ-ron (ReLU) ─► sigmoid ─► điểm phù hợp
+ kiểu dáng trang phục ─────────► 10 số ─┘
+```
+
+Không ai viết luật "dáng quả lê → chữ A" vào mạng. Mạng tự học quan hệ này từ lịch sử thuê: cặp (khách, mẫu đã thuê) có nhãn 1, cặp (khách, mẫu chưa thuê) có nhãn 0. Khách mới chỉ cần nhập số đo là có gợi ý ngay.
+
+### Đặc trưng đầu vào (`src/data.py`)
+
+| Phía | Đặc trưng | Cách mã hóa | Số chiều |
+|---|---|---|---|
+| Khách | Chiều cao, cân nặng, vòng 1, vòng 2, vòng 3, BMI | z-score theo khách train; thiếu → 0 (= trung bình) | 6 |
+| Khách | Vóc dáng: nhỏ nhắn (< 155 cm) / trung bình / cao (≥ 165 cm) | One-hot | 3 |
+| Khách | Thể trạng theo BMI (chuẩn châu Á): mảnh mai (< 18,5) / cân đối / đầy đặn (≥ 23) | One-hot | 3 |
+| Khách | Dáng 3 vòng: quả lê, tam giác ngược, đồng hồ cát, quả táo, chữ nhật | One-hot (thiếu 3 vòng → toàn 0) | 5 |
+| Trang phục | Phom: ôm / xòe chữ A / suông / đuôi cá | One-hot | 4 |
+| Trang phục | Độ dài: ngắn/midi / dài | One-hot | 2 |
+| Trang phục | Vai: hở vai / có tay | One-hot | 2 |
+| Trang phục | Chất liệu: dày/cứng / mềm/rủ | One-hot | 2 |
+| | **Tổng** | | **27** |
+
+Dịp mặc và loại trang phục **không** đưa vào mạng, chỉ dùng để lọc.
+
+### Mạng MLP (`src/model.py`)
+
+| Tầng | Công thức | Kích thước | Số tham số |
+|---|---|---|---|
+| Tầng ẩn | h = ReLU(W₁·x + b₁) | 27 → 16 | 448 |
+| Đầu ra | ŷ = sigmoid(w₂·h + b₂) | 16 → 1 | 17 |
+| | | **Tổng** | **465** |
+
+Trọng số khởi tạo Xavier, bias 0. Theo định lý xấp xỉ vạn năng, 1 tầng ẩn đủ để học tương tác giữa dáng người và kiểu dáng. Số tầng được chọn bằng thực nghiệm (mục 2).
+
+### Huấn luyện (`src/train.py`)
+
+| Bước | Chi tiết |
+|---|---|
+| Chia dữ liệu | Chia theo **khách**: 70% train (210), 10% validation (30), 20% test (60). Khách test không xuất hiện khi train hay khi chọn mô hình |
+| Mẫu âm (negative sampling) | Mỗi lượt thuê (nhãn 1) lấy ngẫu nhiên 4 trang phục khách chưa thuê (nhãn 0), lấy lại mỗi epoch |
+| Hàm mất mát | Binary cross-entropy |
+| Tối ưu | Lan truyền ngược + Adam, tốc độ học 0,005, mini-batch 256 |
+| Chống overfitting | Điều chuẩn L2 (weight decay 10⁻⁵) + **dừng sớm** theo validation loss (tối đa 50 epoch, patience 5), giữ trọng số của epoch tốt nhất |
+| Đánh giá | Tập test chỉ dùng 1 lần, sau khi đã chọn xong mô hình |
+
+Mô hình trên web: validation loss nhỏ nhất ở epoch 27, dừng ở epoch 32.
 
 ### Đánh giá
-| # | Kỹ thuật | Chi tiết |
-|---|---|---|
-| 18 | Leave-one-out theo thời gian | Lượt cuối làm test, kế cuối làm validation |
-| 19 | HR@10, NDCG@10 | Độ đo xếp hạng top-10 |
-| 20 | Sampled và full-ranking | 99 mẫu âm (như bài báo gốc) và toàn bộ mẫu |
-| 21 | 3 seed | Trung bình ± độ lệch chuẩn |
-| 22 | Ablation | Số tầng ẩn, kích thước embedding, số mẫu âm |
-| 23 | Đánh giá fold-in | Giấu 30% khách khỏi lúc train, cho biết số đo + k mẫu đầu, đoán phần còn lại; so sánh có / không số đo |
 
-### Liên hệ môn học
-| Bài | Kiến thức | Trong dự án |
-|---|---|---|
-| 1 | Học có giám sát, ERM, học biểu diễn | Gợi ý = phân loại nhị phân thuê / không thuê; embedding |
-| 2 | Nơ-ron `z = wᵀx + b` | Embedding là lớp tuyến tính; đầu ra NeuMF là 1 nơ-ron |
-| 3 | Perceptron không giải được XOR | GMF / MLP không tầng ẩn chỉ tuyến tính; ablation `mlp_L0` |
-| 4 | MLP, ReLU, sigmoid, BCE, lan truyền ngược | Nhánh MLP; fold-in cũng là lan truyền ngược, chỉ cập nhật vector khách |
-| 4 | Mini-batch, early stopping, overfitting | Quy trình huấn luyện, đường cong train/val loss |
-| 4 | ReLU ngừng cập nhật, gradient ≈ 0, điều chuẩn L2 | Lỗi thực tế đã gặp và sửa (mục 6) |
+Với mỗi khách test: chấm điểm 66 trang phục, lấy 10 mẫu đầu, so với các mẫu khách đã thuê.
+
+- **Recall@10** = số mẫu đúng trong top 10 / min(10, số mẫu khách đã thuê)
+- **NDCG@10**: giống Recall nhưng mẫu đúng đứng càng cao càng được nhiều điểm
+- **Mốc so sánh**: gợi ý phổ biến, tức mọi khách nhận cùng danh sách các mẫu được thuê nhiều nhất
+
+Các mẫu bằng điểm được xếp tiếp theo độ phổ biến trong tập train.
+
+### Size gợi ý (`web/app.py: suggest_size`)
+
+Đây là **quy tắc**, không phải học máy. Mỗi mẫu có bảng size (S, M, L) gồm khoảng chiều cao và ba vòng. Với mỗi size, cộng số cm mà số đo của khách nằm ngoài khoảng, rồi chọn size lệch ít nhất. Nếu lệch hơn 10 cm, web khuyên hỏi cửa hàng để chỉnh hoặc may đo.
 
 ---
 
-## 2. Cấu trúc
+## 2. Kết quả thực nghiệm
 
-```
-src/data.py               đọc dữ liệu, chia leave-one-out, lấy mẫu âm
-src/model.py              GMF, MLP, NeuMF, đặc trưng phụ
-src/metrics.py            HR@K, NDCG@K
-src/train.py              huấn luyện 1 mô hình
-src/run_experiments.py    dò tham số → 3 seed → ablation
-src/plots.py, data_stats.py   biểu đồ, thống kê dữ liệu
-src/foldin.py             gợi ý cho khách mới + phối đồ, đánh giá fold-in
-src/export_costumehub.py  đọc sản phẩm + ảnh từ CostumeHub (chỉ đọc)
-src/simulate_customers.py khách mô phỏng có gu và số đo
-web/app.py                web demo (Flask)
-tests/smoke_test.py       kiểm tra toàn bộ quy trình
-report/build_report.py    sinh báo cáo Word
-```
+`python src/experiments.py`: mỗi mô hình chạy 5 lần với 5 cách chia khách, ghi trung bình ± độ lệch chuẩn trên 60 khách test.
 
----
-
-## 3. Cài đặt
-
-```
-python -m venv .venv
-.venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
-copy .env.example .env
-python tests/smoke_test.py          # khoảng 2 phút, phải ra "OK"
-```
-
-## 4. Cách dùng
-
-### 4.1 Thực nghiệm chính (Rent the Runway)
-Tải `renttherunway_final_data.json.gz` từ https://cseweb.ucsd.edu/~jmcauley/datasets.html#clothing_fit vào `data/`.
-```
-python src/data_stats.py      --data rtr --path data/renttherunway_final_data.json.gz --out runs/rtr
-python src/run_experiments.py --data rtr --path data/renttherunway_final_data.json.gz
-python src/plots.py           --run runs/rtr
-```
-Kết quả trong `runs/rtr/` (`summary.csv`, `figures/`). Chạy toàn bộ mất khoảng 2–3 giờ trên CPU.
-
-### 4.2 Web demo
-```
-# 80 sản phẩm + ảnh CostumeHub đã có sẵn trong repo (data/costumehub_items.csv, web/static/costumehub/).
-# Chỉ khi muốn đọc lại từ CostumeHub (cần CostumeHub chạy bằng Docker): python src/export_costumehub.py
-python src/simulate_customers.py     # 300 khách mô phỏng thuộc 7 nhóm gu, có chiều cao, cân nặng, 3 vòng
-python src/train.py --data costumehub --path data/costumehub_sim.csv --model neumf_f --min-interactions 2 --full --epochs 10 --lr 0.005 --weight-decay 1e-5 --save runs/web.pt
-python web/app.py                    # mở http://127.0.0.1:5000 (giao diện theo màu CostumeHub)
-```
-Giao diện hai cột: **trái** nhập số đo và sở thích; **phải** gồm 2 bước: ① chọn mẫu thích, ② lookbook (chỉ mở khi bấm **Xem lookbook**, sau đó tự cập nhật mỗi khi đổi thông tin).
-- **Số đo**: chiều cao, cân nặng (**bắt buộc**), 3 vòng (không bắt buộc, có lời nhắc nhập thêm), hiện ngay dáng người suy ra. Chưa nhập chiều cao, cân nặng mà bấm xem lookbook thì trang báo "Cần nhập số đo để tư vấn phù hợp".
-- **Sở thích** (không bắt buộc): dịp mặc (cưới hỏi, kỷ yếu, Tết, dạ tiệc, chụp ảnh), loại trang phục (áo dài, váy tiệc), màu yêu thích (đỏ, hồng, tím, trắng, cam, xanh). Sở thích dùng để lọc ứng viên, thứ tự vẫn do mô hình xếp; không còn mẫu nào khớp thì nới dần điều kiện (bỏ màu, rồi loại, rồi dịp) và báo cho khách.
-- **Mẫu thích**: chọn ở cột phải (lưới mẫu lọc theo dịp, tối đa 5, không bắt buộc), xong bấm **Xem lookbook**.
-
-Kết quả kiểu lookbook: mẫu phù hợp nhất hiện ảnh lớn kèm **bộ phối hoàn chỉnh** (trang phục + 2 phụ kiện do mô hình chọn, tổng giá cả set); 8 mẫu khác xếp bên dưới, bấm vào mẫu nào thì mẫu đó lên vị trí chính kèm bộ phối riêng. Bấm ảnh để xem lớn. Cuối trang có phần so sánh với gợi ý phổ biến.
-
-Kiểm tra dữ liệu nhập (báo lỗi ngay dưới ô và một dòng tóm tắt cạnh nút Xem lookbook; máy chủ kiểm tra lại lần nữa): tên chỉ gồm chữ cái và khoảng trắng; chiều cao 130–200 cm, cân nặng 30–150 kg, vòng 1 60–150 cm, vòng 2 45–130 cm, vòng 3 60–160 cm, chỉ nhận số. Sản phẩm CostumeHub và dữ liệu Rent the Runway đều là trang phục nữ nên không có ô giới tính.
-
-Đánh giá fold-in: `python src/foldin.py --eval`
-
-### 4.3 Báo cáo Word
-```
-python report/build_report.py        # -> report/BaoCao_HocMayNangCao_NCF.docx
-```
-
----
-
-## 5. Kết quả
-
-**Rent the Runway**: xem `runs/rtr/summary.csv` và báo cáo. Dữ liệu rất thưa (99,97%), đuôi dài (10% mẫu phổ biến nhất chiếm 54% lượt thuê), nên baseline phổ biến mạnh và việc dò tham số riêng cho từng mô hình là bắt buộc.
-
-**Gợi ý cho khách mới** (dữ liệu demo, 71 khách bị giấu khỏi lúc train, Recall@10 trên 80 mẫu):
-
-| Khách chọn k mẫu | Phổ biến | NeuMF fold-in (không số đo) | NeuMF fold-in + số đo |
+| Mô hình | Validation loss | Recall@10 | NDCG@10 |
 |---|---|---|---|
-| 0 | 0,291 | 0,253 | **0,308** |
-| 1 | 0,304 | 0,355 | **0,388** |
-| 3 | 0,293 | 0,416 | **0,417** |
-| 5 | 0,326 | 0,451 | **0,466** |
+| Gợi ý phổ biến | – | 0,379 ± 0,007 | 0,381 ± 0,009 |
+| Không tầng ẩn (hồi quy logistic) | 0,497 | 0,256 ± 0,018 | 0,257 ± 0,028 |
+| **MLP 1 tầng ẩn (16), được chọn** | **0,444** | **0,405 ± 0,005** | **0,435 ± 0,010** |
+| MLP 3 tầng ẩn (32-16-8) | 0,443 | 0,414 ± 0,015 | 0,435 ± 0,007 |
+| MLP 1 tầng ẩn, bỏ số đo | 0,494 | 0,276 ± 0,021 | 0,269 ± 0,031 |
 
-Khi khách chưa chọn mẫu nào, chỉ bản có số đo vượt được baseline: số đo giúp đúng lúc khách mới chưa có thông tin nào khác. Khách chọn càng nhiều mẫu thì fold-in càng hiểu gu.
+- **Cần tầng ẩn.** Mô hình không tầng ẩn còn thua gợi ý phổ biến. Điểm của nó là tổng "phần khách" và "phần trang phục", mà phần khách giống nhau với mọi mẫu, nên mọi khách nhận cùng một thứ tự. Có tầng ẩn mới học được tương tác dáng người × kiểu dáng, giống bài toán XOR mà perceptron một lớp không giải được.
+- **Chọn 1 tầng ẩn.** 1 tầng và 3 tầng chênh nhau chưa tới 1 độ lệch chuẩn về validation loss. Theo quy tắc một độ lệch chuẩn, nhóm chọn mạng đơn giản hơn (465 tham số so với 1.569). Tập test không tham gia việc chọn.
+- **Cần số đo.** Bỏ số đo thì Recall@10 giảm từ 0,405 xuống 0,276.
+- So với gợi ý phổ biến, MLP cao hơn khoảng 7%. Mức chênh không lớn vì mô hình chỉ nhìn kiểu dáng: nhiều mẫu cùng kiểu dáng có cùng điểm.
 
-> Dữ liệu khách mô phỏng có quy luật biết trước, dùng để kiểm chứng mô hình và chạy demo. Kết luận về chất lượng mô hình lấy từ Rent the Runway.
+Ví dụ trên web: khách 150 cm, dáng quả lê nhận toàn váy xòe chữ A ngắn/midi; khách 172 cm nhận các mẫu dáng dài.
 
-## 6. Vấn đề gặp phải
+> Dữ liệu khách và lượt thuê là **mô phỏng** (`src/simulate.py`) theo quy tắc phối đồ dáng người × kiểu dáng. Kết quả chứng minh mạng học được quy luật có trong dữ liệu, chưa phải kết quả trên khách thật.
 
-| Vấn đề | Nguyên nhân | Cách xử lý |
-|---|---|---|
-| MLP ra HR@10 = 0 | 100% ReLU tầng cuối chết, đầu ra hằng số | Khởi tạo Xavier, bias 0 |
-| MLP kẹt, early stopping dừng ở epoch 1 | Embedding std 0,01 quá nhỏ, gradient ≈ 0 | Embedding MLP std 0,05 |
-| GMF seed 3 ra HR@10 = 0, embedding ≈ 0 | Weight decay của Adam cộng λθ vào gradient của **mọi** dòng embedding mỗi bước; Adam chuẩn hóa bước nên dòng không có trong batch bị kéo về 0 khoảng lr/bước | Embedding không dùng weight decay của Adam, thay bằng phạt L2 trên embedding của batch |
-| GMF overfit sớm, thua baseline | Dữ liệu thưa, dùng chung siêu tham số | Early stopping, dò tham số riêng |
-| Kết quả dao động | 1 seed | 3 seed |
-| Đánh giá sampled có thể lệch | 99 mẫu âm ngẫu nhiên dễ xếp hạng | Thêm full-ranking |
-| Khách mới không có embedding | NCF chỉ biết khách có trong dữ liệu train | Fold-in |
-| Fold-in báo lỗi không có gradient | Bọc cả bước tối ưu trong `torch.no_grad()` | Chỉ tắt gradient khi chấm điểm |
-| Mẫu chưa ai thuê không được gợi ý | Mô hình chỉ biết mẫu đã có tương tác | Đưa mọi mẫu vào, chấm điểm qua đặc trưng |
+---
 
-## 7. Tài liệu tham khảo
-1. He et al. (2017). *Neural Collaborative Filtering*. WWW.
-2. Rendle et al. (2020). *Neural Collaborative Filtering vs. Matrix Factorization Revisited*. RecSys.
-3. Krichene & Rendle (2020). *On Sampled Metrics for Item Recommendation*. KDD.
-4. Misra, Wan, McAuley (2018). *Decomposing Fit Semantics for Product Size Recommendation in Metric Spaces*. RecSys.
-5. Glorot & Bengio (2010). *Understanding the difficulty of training deep feedforward neural networks*. AISTATS.
-6. Kingma & Ba (2015). *Adam: A Method for Stochastic Optimization*. ICLR.
+## 3. Cấu trúc
+
+```
+src/data.py                   đọc dữ liệu; số đo -> dáng người; mã hóa khách, trang phục thành vector số
+src/simulate.py               sinh dữ liệu mô phỏng: 300 khách (chia đều 5 dáng 3 vòng) và lượt thuê
+src/model.py                  mạng MLP (ContentMLP) + hàm nạp mô hình đã train
+src/train.py                  tạo mẫu, huấn luyện, dừng sớm, đánh giá Recall@10 / NDCG@10, lưu runs/web_content.pt
+src/experiments.py            thực nghiệm so sánh (5 lần chạy) + vẽ hình, train lại mô hình web
+web/app.py                    web demo Flask
+web/templates/, web/static/costumehub/   giao diện + ảnh sản phẩm
+data/costumehub_items.csv     66 trang phục (38 áo dài, 28 váy tiệc): dịp mặc, kiểu dáng, bảng size
+data/costumehub_sim_users.csv 300 khách mô phỏng: số đo
+data/costumehub_sim.csv       2.984 lượt thuê mô phỏng: khách nào thuê trang phục nào
+runs/web_content.pt           mô hình đã train sẵn (dùng cho web)
+runs/experiments*.csv, runs/figures/   kết quả thực nghiệm, đường loss, biểu đồ so sánh
+report/build_report.py        sinh báo cáo Word (report/BaoCao_HocMayNangCao_MLP.docx)
+report/build_cau_hoi.py       sinh file câu hỏi bảo vệ (report/CauHoi_BaoVe.docx)
+tests/smoke_test.py           kiểm tra tự động toàn bộ quy trình
+```
+
+Dữ liệu và mô hình đã train có sẵn, nên chỉ cần `python web/app.py` là chạy được. Cách cài đặt và chạy chi tiết xem [HUONG_DAN_CHAY.md](HUONG_DAN_CHAY.md).
+
+---
+
+## 4. Web demo
+
+- **Cột trái**: chiều cao, cân nặng (**bắt buộc**), 3 vòng (không bắt buộc). Dáng người suy ra hiện ngay khi nhập. Nhu cầu (không bắt buộc): dịp mặc, loại trang phục, chỉ dùng để **lọc**.
+- **Gợi ý cho tôi**: mẫu phù hợp nhất (ảnh lớn, điểm phù hợp, size gợi ý), 8 mẫu tiếp theo, phần so sánh MLP với gợi ý phổ biến trên toàn bộ trang phục, và phần "Mô hình thấy gì?" (có thể mở ra xem 27 số đầu vào).
+- **Danh sách trang phục**: toàn bộ 66 mẫu, lọc theo loại. Nếu đã nhập số đo, mỗi mẫu có thêm điểm phù hợp và size gợi ý.
+- **Mô hình học máy**: kiến trúc mạng, siêu tham số, đường loss train/validation, bảng kết quả thực nghiệm, đều đọc trực tiếp từ mô hình đã lưu.
+- Bấm vào trang phục để xem chi tiết: kiểu dáng, size gợi ý và bảng size, điểm phù hợp, cách mạng tính điểm.
+
+---
+
+## 5. Hạn chế
+
+- Dữ liệu khách và lượt thuê là mô phỏng; chưa đánh giá trên khách thật.
+- Thuộc tính kiểu dáng gán từ mô tả sản phẩm nên còn thô; nhiều mẫu cùng kiểu dáng có cùng điểm.
+- Mô hình chưa dùng ảnh sản phẩm; size gợi ý mới là quy tắc so với bảng size.
+
+## 6. Tài liệu tham khảo
+
+1. Rumelhart, Hinton & Williams (1986). *Learning Representations by Back-propagating Errors*. Nature.
+2. Cybenko (1989). *Approximation by Superpositions of a Sigmoidal Function*. Mathematics of Control, Signals and Systems.
+3. Glorot & Bengio (2010). *Understanding the difficulty of training deep feedforward neural networks*. AISTATS.
+4. Kingma & Ba (2015). *Adam: A Method for Stochastic Optimization*. ICLR.
+5. Cheng et al. (2016). *Wide & Deep Learning for Recommender Systems*. DLRS.
+6. Tài liệu môn Học máy nâng cao.

@@ -3,17 +3,18 @@ __pycache__/
 .venv/
 .ipynb_checkpoints/
 
-# dữ liệu tải về và kết quả train (lớn, tự sinh lại được)
 data/*
 !data/.gitkeep
-# sản phẩm CostumeHub (đã đọc sẵn) để chạy demo mà không cần Docker CostumeHub
+# dữ liệu của đề tài + mô hình đã train sẵn (seed 0)
 !data/costumehub_items.csv
-!data/costumehub_interactions.csv
+!data/costumehub_sim.csv
+!data/costumehub_sim_users.csv
 runs/*
 !runs/.gitkeep
+!runs/web_content.pt
+!runs/experiments.csv
+!runs/experiments_summary.csv
+!runs/figures/
 
 .env
 
-
-# tài liệu tham khảo cá nhân (không đưa lên git)
-*.pdf

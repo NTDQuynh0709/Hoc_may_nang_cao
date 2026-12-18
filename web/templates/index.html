@@ -8,7 +8,6 @@
       <section>
         <h2>Số đo của bạn</h2>
         <div class="fields">
-          <label class="wide">Tên<input name="name" placeholder="Ví dụ: Linh" maxlength="40"><small class="err"></small></label>
           {% for key, label, ph, lo, hi in fields %}
           <label><span>{{ label }}{% if key in required %} <b style="color:var(--err)">*</b>{% endif %}</span><input name="{{ key }}"
             {% if key in required %}data-required{% endif %} inputmode="decimal" placeholder="VD: {{ ph }}" data-min="{{ lo }}" data-max="{{ hi }}"
@@ -20,7 +19,7 @@
       </section>
 
       <section>
-        <h2>Sở thích <span class="muted" style="font-family:'DM Sans'">· không bắt buộc</span></h2>
+        <h2>Nhu cầu <span class="muted" style="font-family:'Be Vietnam Pro','Segoe UI',sans-serif;font-weight:400">· không bắt buộc, dùng để lọc</span></h2>
         <div class="sub">Dịp mặc</div>
         <details class="dd" data-all="Tất cả dịp"><summary>Tất cả dịp</summary><div class="dd-menu">
           {% for o in occasions %}<label><input type="checkbox" name="dip" value="{{ o }}"> {{ o }}</label>{% endfor %}
@@ -29,78 +28,76 @@
         <div class="chips">
           {% for t in types %}<label class="chip"><input type="checkbox" name="loai" value="{{ t }}"><span>{{ t }}</span></label>{% endfor %}
         </div>
-        <div class="sub">Màu yêu thích</div>
-        <details class="dd" data-all="Tất cả màu"><summary>Tất cả màu</summary><div class="dd-menu">
-          {% for c, (pat, hex) in colors.items() %}<label><input type="checkbox" name="mau" value="{{ c }}"> <i class="dot" style="background:{{ hex }}"></i>{{ c }}</label>{% endfor %}
-        </div></details>
       </section>
 
-      <section>
-        <h2>Mẫu bạn thích <span class="muted" style="font-family:'DM Sans'" id="pick-count">· chưa chọn</span></h2>
-        <div class="picked" id="picked"></div>
-        <button type="button" class="btn" id="to-choose">Chọn mẫu ở bên phải →</button>
-      </section>
+      <button type="button" class="go" id="go" style="width:100%">Xem gợi ý cho tôi →</button>
+      <div class="bar-err" id="bar-err" style="margin-top:8px"></div>
     </form>
   </aside>
 
-  <!-- ===================== cột phải: gợi ý kiểu lookbook ===================== -->
+  <!-- ===================== cột phải: kết quả gợi ý ===================== -->
   <main>
-    <div class="head">
-      <div><div class="muted" style="letter-spacing:2px;text-transform:uppercase" id="kicker">Bước 1</div>
-        <h1 id="title">Chọn mẫu bạn thích</h1></div>
-      <span class="status" id="status"></span>
-    </div>
-    <div class="steps"><button type="button" data-view="choose" class="on">① Chọn mẫu bạn thích</button>
-      <button type="button" data-view="look" id="tab-look" disabled title="Bấm &quot;Xem lookbook của tôi&quot; để mở">② Xem lookbook</button></div>
+    <div class="tabs"><button type="button" data-view="look" class="on">Gợi ý cho tôi</button>
+      <button type="button" data-view="catalog">Danh sách trang phục</button>
+      <button type="button" data-view="model">🧠 Mô hình học máy</button></div>
 
-    <!-- màn hình 1: chọn mẫu thích (checkbox gắn vào form qua thuộc tính form="f") -->
-    <section id="choose">
-      <p class="muted" style="margin:12px 0 0">Bấm vào mẫu để chọn (tối đa 5, không bắt buộc), bấm kính lúp để xem ảnh lớn.
-        Danh sách lọc theo dịp, loại và màu bạn chọn bên trái.</p>
-      <div class="grid">
-        {% for p in products %}
-        <label class="card pick" data-dip="{{ p.occ|join('|') }}" data-loai="{{ p.type }}" data-mau="{{ p.colors|join('|') }}">
-          <input type="checkbox" form="f" name="liked" value="{{ p.id }}"><span class="tick"></span>
-          <button type="button" class="zoom" data-zoom="{{ p.image }}" title="Xem ảnh lớn"><svg width="15" height="15" viewBox="0 0 24 24"
-            fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
-          <img src="{{ p.image }}" alt="{{ p.name }}" loading="lazy">
-          <div class="t"><div class="n">{{ p.name }}</div><div class="muted">{{ p.price }}/ngày</div></div>
-        </label>
-        {% endfor %}
+    <!-- màn hình 1: gợi ý -->
+    <section id="look">
+      <div class="head">
+        <div><div class="muted" style="letter-spacing:2px;text-transform:uppercase">Lookbook dành riêng</div>
+          <h1 id="title">Gợi ý trang phục theo số đo</h1></div>
+        <span class="status" id="status"></span>
       </div>
-      <nav class="pager" data-pager aria-label="Trang"></nav>
-      <div class="chooser-bar"><div><div id="bar-count">Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.</div>
-        <div class="bar-err" id="bar-err"></div></div>
-        <button type="button" class="go" data-view="look">Xem lookbook của tôi →</button></div>
+      <div class="badges" id="tags"></div>
+      <div id="out"><div class="welcome">
+        <div class="wl-pics">
+          <img src="/static/costumehub/img/aodai/p1.jpg" alt=""><img src="/static/costumehub/img/vaytiec/v1.jpg" alt="">
+          <img src="/static/costumehub/img/aodai/p4.jpg" alt=""><img src="/static/costumehub/img/vaytiec/v5.jpg" alt=""></div>
+        <p class="wl-lead">Nhập chiều cao, cân nặng (và 3 vòng nếu có) ở cột trái rồi bấm <b>Xem gợi ý cho tôi</b>.</p>
+        <div class="wl-steps">
+          <div><span>1</span><b>Nhập số đo, chọn dịp</b><small>Hệ thống suy ra vóc dáng, thể trạng (BMI), dáng 3 vòng; dịp và loại dùng để lọc.</small></div>
+          <div><span>2</span><b>Mạng MLP chấm điểm</b><small>Ghép dáng người của bạn với kiểu dáng từng trang phục → điểm hợp dáng.</small></div>
+          <div><span>3</span><b>Gợi ý kèm size</b><small>Các mẫu điểm cao nhất, kèm size gần với số đo của bạn nhất.</small></div>
+        </div></div></div>
     </section>
 
-    <!-- màn hình 2: lookbook -->
-    <section id="look" hidden>
-      <div class="badges" id="tags"></div>
-      <div id="out"></div>
+    <!-- màn hình 2: danh sách toàn bộ trang phục -->
+    <section id="catalog" hidden>
+      <div class="head"><div><div class="muted" style="letter-spacing:2px;text-transform:uppercase">CostumeHub</div>
+        <h1>Danh sách trang phục</h1></div><span class="status" id="cat-status"></span></div>
+      <div class="chips" id="cat-filter" style="margin-top:12px">
+        <label class="chip"><input type="radio" name="cat-type" value="" checked><span>Tất cả</span></label>
+        {% for t in types %}<label class="chip"><input type="radio" name="cat-type" value="{{ t }}"><span>{{ t }}</span></label>{% endfor %}
+      </div>
+      <div class="grid" id="cat-grid"></div>
+    </section>
+    <!-- màn hình 3: mô hình học máy -->
+    <section id="model" hidden>
+      <div class="head"><div><div class="muted" style="letter-spacing:2px;text-transform:uppercase">Học máy nâng cao</div>
+        <h1>Mô hình MLP đứng sau gợi ý</h1></div></div>
+      <div id="model-body"><p class="muted">Đang tải…</p></div>
     </section>
   </main>
 </div>
+
+<!-- hộp thông tin đầy đủ của một trang phục -->
+<dialog id="detail"><div class="dlg-head"><h2 id="d-name"></h2>
+  <button type="button" class="btn" data-close>Đóng ✕</button></div><div class="dlg-body" id="d-body"></div></dialog>
 
 <dialog id="zoom"><button type="button" class="close" aria-label="Đóng">&times;</button><img alt=""></dialog>
 
 <script>
 const f = document.getElementById('f'), out = document.getElementById('out'), statusEl = document.getElementById('status');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const vnd = n => n.toLocaleString('vi-VN') + 'đ';
-let data = null, heroId = null, reqNo = 0;
-let strict = false;          // bật khi khách bấm xem lookbook: từ đó ô bắt buộc để trống cũng báo lỗi
+let data = null, heroId = null, reqNo = 0, started = false, feats = null;
 
 /* ---------- kiểm tra từng ô, báo lỗi ngay dưới ô (máy chủ kiểm tra lại lần nữa) ---------- */
 const inputs = [...f.querySelectorAll('.fields input')];
 function check(inp) {
   const v = inp.value.trim().replace(',', '.');
   let msg = '';
-  if (inp.name === 'name') {
-    if (/\d/.test(v)) msg = 'Tên không được chứa chữ số.';
-    else if (v && !/^[\p{L} ]+$/u.test(v)) msg = 'Tên chỉ gồm chữ cái và khoảng trắng, không có ký tự đặc biệt.';
-  } else if (!v) {
-    if (strict && 'required' in inp.dataset) msg = `Vui lòng nhập ${inp.dataset.label.toLowerCase()} để được tư vấn phù hợp.`;
+  if (!v) {
+    if (started && 'required' in inp.dataset) msg = `Vui lòng nhập ${inp.dataset.label.toLowerCase()} để được tư vấn phù hợp.`;
   } else {
     const d = inp.dataset, n = Number(v);
     if (!/^\d+(\.\d+)?$/.test(v)) msg = `${d.label} phải là số, không chứa chữ.`;
@@ -110,44 +107,43 @@ function check(inp) {
   inp.nextElementSibling.textContent = msg;
   return !msg;
 }
-function showServerErrors(errs) {
-  inputs.forEach(i => { const m = errs[i.name] || ''; i.classList.toggle('bad', !!m); i.nextElementSibling.textContent = m; });
-  showAlert();
-}
-// thông báo ngắn một dòng: cạnh nút "Xem lookbook" (bước 1) hoặc ở góc trên (bước 2); chi tiết nằm dưới từng ô
-function showAlert() {
-  const msgs = inputs.map(i => i.nextElementSibling.textContent).filter(Boolean);
-  const lab = i => (i.dataset.label || 'tên').toLowerCase();
+function showErrors(errs) {
+  if (errs) inputs.forEach(i => { const m = errs[i.name] || ''; i.classList.toggle('bad', !!m); i.nextElementSibling.textContent = m; });
   const bad = inputs.filter(i => i.nextElementSibling.textContent);
-  const missing = bad.filter(i => i.nextElementSibling.textContent.startsWith('Vui lòng nhập')).map(lab);
-  const wrong = bad.filter(i => !i.nextElementSibling.textContent.startsWith('Vui lòng nhập')).map(lab);
-  const parts = [missing.length && 'nhập ' + missing.join(', '), wrong.length && 'sửa ' + wrong.join(', ')].filter(Boolean);
-  const text = msgs.length ? `⚠ Cần ${parts.join(' và ')} ở cột trái để tư vấn phù hợp` : '';
-  document.getElementById('bar-err').textContent = text;
-  if (view === 'look') { statusEl.textContent = text || statusEl.textContent; statusEl.classList.toggle('bad', !!text); }
-  return !msgs.length;
+  document.getElementById('bar-err').textContent = bad.length
+    ? '⚠ Cần nhập / sửa: ' + bad.map(i => i.dataset.label.toLowerCase()).join(', ') : '';
+  return !bad.length;
 }
 
-/* ---------- gọi mô hình: tự cập nhật mỗi khi khách đổi thông tin ---------- */
+/* ---------- gọi mô hình; sau lần bấm đầu tiên thì tự cập nhật khi khách đổi thông tin ---------- */
 let timer;
 function schedule(ms = 450) { clearTimeout(timer); timer = setTimeout(update, ms); }
 async function update() {
   inputs.forEach(check);
-  if (!showAlert()) { out.classList.add('loading'); return; }      // số đo sai: làm mờ kết quả cũ
-  if (view !== 'look') return updateBody();                  // bước 1: chỉ cập nhật dáng người
+  if (!showErrors()) { out.classList.add('loading'); return; }
+  updateBody();
+  if (view === 'catalog') return loadCatalog();               // đang xem danh sách: cập nhật điểm + size
+  if (!started) return;
   const my = ++reqNo;
   out.classList.add('loading'); statusEl.classList.remove('bad'); statusEl.textContent = 'Mô hình đang tính…';
   const r = await fetch('/api/goi-y', { method: 'POST', body: new URLSearchParams(new FormData(f)) });
   const j = await r.json();
   if (my !== reqNo) return;                                   // đã có yêu cầu mới hơn
   out.classList.remove('loading');
-  if (!r.ok) { out.classList.add('loading'); showServerErrors(j.errors || {}); return; }
-  data = j; heroId = j.results[0].id;
+  if (!r.ok) { out.classList.add('loading'); showErrors(j.errors || {}); return; }
+  data = j; feats = j.features; heroId = j.results[0].id; remember([...j.results, ...j.cmp_mlp, ...j.popular]);
   statusEl.textContent = 'Đã cập nhật theo thông tin mới nhất';
   render();
 }
-f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showAlert(); schedule(); } });
-f.addEventListener('change', e => { if (['dip', 'loai', 'mau'].includes(e.target.name)) { page = 1; filterPicks(); schedule(100); } });
+document.getElementById('go').onclick = () => {
+  started = true; show('look');
+  const ok = inputs.map(check).every(Boolean);
+  showErrors();
+  if (!ok) { inputs.find(i => i.classList.contains('bad')).focus(); return; }
+  update();
+};
+f.addEventListener('input', e => { if (e.target.matches('.fields input')) { check(e.target); showErrors(); schedule(); } });
+f.addEventListener('change', e => { if (['dip', 'loai'].includes(e.target.name)) schedule(100); });
 
 async function updateBody() {
   const q = new URLSearchParams(['height', 'weight', 'bust', 'waist', 'hip'].map(k => [k, f[k].value]));
@@ -160,67 +156,252 @@ function showBody(labels, bmi) {
     : '<span class="muted">Trang phục nữ · nhập số đo để xem dáng người</span>';
 }
 
-/* ---------- hiển thị ---------- */
+/* ---------- hiển thị kết quả ---------- */
 function render() {
   const d = data, hero = d.results.find(r => r.id === heroId);
-  if (view === 'look') document.getElementById('title').textContent = 'Gợi ý cho ' + (d.name || 'bạn');
+  document.getElementById('title').textContent = 'Gợi ý cho bạn';
   showBody(d.labels, d.bmi);
   document.getElementById('tags').innerHTML =
     d.labels.map(l => `<span class="badge">${esc(l)}</span>`).join('') +
-    [...d.occ, ...d.loai, ...d.mau].map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
-    (d.n_liked ? `<span class="muted">· dựa trên ${d.n_liked} mẫu bạn thích</span>` : '') +
+    [...d.occ, ...d.loai].map(o => `<span class="badge sage">${esc(o)}</span>`).join('') +
     (d.relaxed ? `<div class="hint">ℹ ${esc(d.relaxed)}</div>` : '') +
     (!d.has_rounds ? '<div class="hint">💡 Bạn chưa nhập đủ 3 vòng: gợi ý đang dựa trên chiều cao, cân nặng. Nhập thêm vòng ngực, eo, hông để tư vấn dáng người chuẩn hơn.</div>' : '');
 
-  const rank = d.results.findIndex(r => r.id === heroId) + 1;
+  const rank = 1;
+  const why = 'Mạng MLP chấm mức hợp giữa dáng người của bạn' + (d.labels.length ? ' (' + d.labels.join(', ') + ')' : '') + ' và kiểu dáng mẫu này (' + hero.shape.join(', ') + ').';
   out.innerHTML = `
     <article class="hero">
-      <div class="photo" data-zoom="${esc(hero.image)}"><img src="${esc(hero.image)}" alt="${esc(hero.name)}">
+      <div class="photo" data-detail="${hero.id}"><img src="${esc(hero.image)}" alt="${esc(hero.name)}">
         <span class="eyebrow">${rank === 1 ? 'Phù hợp nhất' : 'Lựa chọn #' + rank}</span></div>
       <div class="text">
         <h2>${esc(hero.name)}</h2>
-        <div class="meta">${esc(hero.type)} · ${esc(hero.price)}/ngày</div>
+        <div class="meta">${esc(hero.type)} · ${esc(hero.shape.join(' · '))}</div>
         <div class="score"><b>${hero.prob}%</b><span>điểm phù hợp</span><div class="bar"><i style="width:${hero.prob}%"></i></div></div>
-        <p class="why">${esc(hero.reason)}</p>
-        <div class="set"><h3>Bộ phối hoàn chỉnh</h3><div id="set">${setHtml(hero)}</div></div>
+        <p class="why">${esc(why)}</p>
+        ${sizeHtml(hero)}
+        <p style="margin-top:16px"><button type="button" class="btn" data-detail="${hero.id}">Xem thông tin đầy đủ</button></p>
       </div>
     </article>
     <section class="others"><h3>Các lựa chọn khác</h3>
-      <p class="muted" style="margin:2px 0 0">Bấm vào một mẫu để xem bộ phối của mẫu đó</p>
-      <div class="grid">${d.results.map((r, i) => r.id === heroId ? '' : `
-        <button class="card" data-id="${r.id}"><span class="rk">#${i + 1}</span><img src="${esc(r.image)}" alt="">
-          <div class="t"><div class="n">${esc(r.name)}</div><div><span class="pc">${r.prob}%</span> <span class="muted">· ${esc(r.price)}</span></div></div>
-        </button>`).join('')}</div>
+      <p class="muted" style="margin:2px 0 0">Bấm vào một mẫu để xem thông tin đầy đủ</p>
+      <div class="grid">${d.results.map((r, i) => r.id === heroId ? '' : cardHtml(r, '#' + (i + 1))).join('')}</div>
     </section>
-    <p style="margin-top:22px"><button type="button" class="btn" data-back>← Chọn thêm mẫu bạn thích</button></p>
-    <details><summary>So sánh: gợi ý phổ biến (giống nhau cho mọi khách, không dùng mô hình)</summary>
-      <div class="grid">${d.popular.map(p => `<div class="card" data-zoom="${esc(p.image)}"><img src="${esc(p.image)}" alt="">
-        <div class="t"><div class="n">${esc(p.name)}</div></div></div>`).join('')}</div>
-    </details>`;
-  if (!hero.outfit) loadOutfit(hero);
+    ${compareHtml(d)}
+    ${modelInputHtml(d.features)}`;
 }
 
-function setHtml(hero) {
-  const piece = p => `<div class="piece"><img src="${esc(p.image)}" data-zoom="${esc(p.image)}" alt=""><div>${esc(p.name)}</div></div>`;
-  if (!hero.outfit) return `<div class="row">${piece(hero)}<span class="plus">+</span><div class="piece"><div class="skeleton"></div></div>
-    <span class="plus">+</span><div class="piece"><div class="skeleton"></div></div></div><div class="muted" style="margin-top:8px">Mô hình đang chọn phụ kiện…</div>`;
-  const total = hero.price_v + hero.outfit.reduce((s, a) => s + a.price_v, 0);
-  return `<div class="row">${[hero, ...hero.outfit].map(piece).join('<span class="plus">+</span>')}</div>
-    <div class="total"><span class="muted">Cả set / ngày</span><b>${vnd(total)}</b></div>`;
+/* ---------- (1) "Mô hình thấy gì": đầu vào thật của mạng MLP ---------- */
+const fmt = (v, n = 2) => v == null ? '–' : Number(v).toLocaleString('vi-VN', { minimumFractionDigits: n, maximumFractionDigits: n });
+const num = v => fmt(v, Number.isInteger(v) ? 0 : 2);
+function fold(icon, title, sub, body, cls = '') {
+  return `<details class="fold ${cls}"><summary><span class="ic">${icon}</span><div><b>${title}</b><small>${sub}</small></div><span class="chev"></span></summary>
+    <div class="fold-body">${body}</div></details>`;
+}
+function step(no, title, note, body) {
+  return `<div class="fstep"><span class="no">${no}</span><div><h4>${title}</h4>${note ? `<p class="muted">${note}</p>` : ''}${body}</div></div>`;
+}
+function userCells(F) {
+  const labels = [...F.nums.map(n => n.name), ...F.cats.flatMap(c => c.options)];
+  const nNum = F.nums.length;
+  return `<div class="cells">${F.vector.map((v, i) => `<span class="${i >= nNum ? (v ? 'on' : 'zero') : ''}"><small>${esc(labels[i])}</small><b>${num(v)}</b></span>`).join('')}</div>`;
+}
+function modelInputHtml(F) {
+  if (!F) return '';
+  const rows = F.nums.map(n => `<tr><td>${esc(n.name)}</td><td class="num">${n.raw == null ? '<span class="muted">chưa nhập</span>' : fmt(n.raw, 1) + ' ' + esc(n.unit)}</td>
+    <td class="num muted">${fmt(n.mean, 1)}</td><td class="num muted">${fmt(n.std, 2)}</td><td class="zv">${fmt(n.z)}</td></tr>`).join('');
+  const cats = F.cats.map(c => `<div class="ohrow"><span>${esc(c.name)}</span><div>${c.options.map((o, i) =>
+    `<span class="pill ${c.vec[i] ? 'on' : ''}">${esc(o)}</span>`).join('')}${c.value ? '' : '<span class="muted"> (chưa đủ số đo → toàn 0)</span>'}</div><code>[${c.vec.join(', ')}]</code></div>`).join('');
+  const body =
+    step(1, 'Số đo → chuẩn hóa z-score', 'z = (giá trị − trung bình) / độ lệch chuẩn, tính trên khách train. Ô để trống → z = 0 (bằng trung bình).',
+      `<table class="ft"><tr><th>Đặc trưng</th><th class="num">Bạn nhập</th><th class="num">Trung bình</th><th class="num">Độ lệch</th><th class="num">z</th></tr>${rows}</table>`) +
+    step(2, 'Dáng người → one-hot', 'Mỗi nhóm có một ô bằng 1 (ô đang tô), các ô còn lại bằng 0.', cats) +
+    step(3, 'Vector 17 số mô tả bạn', '6 số z-score và 11 số one-hot, đúng thứ tự đưa vào mạng.', userCells(F)) +
+    step(4, 'Chấm điểm từng trang phục', `Ghép 17 số của bạn với ${F.n_item} số kiểu dáng của mỗi trang phục rồi cho qua mạng. Bấm vào một mẫu để xem kiểu dáng của mẫu đó.`,
+      `<div class="pipe"><span>17 số của bạn</span><i>+</i><span>${F.n_item} số kiểu dáng</span><i>→</i>
+        <span>MLP ${[F.n_in, ...F.hidden, 1].join(' → ')}<small>${F.n_params.toLocaleString('vi-VN')} trọng số đã học</small></span><i>→</i><span class="res">điểm phù hợp</span></div>`);
+  return fold('🧠', 'Mô hình thấy gì?', `Xem ${F.n_in} con số thật sự đưa vào mạng MLP cho số đo của bạn`, body);
+}
+function itemInputHtml(c) {
+  if (!feats || c.prob == null || !c.x) return '';
+  let at = 0;
+  const rows = feats.item_attrs.map(g => {
+    const v = c.x.slice(at, at + g.values.length); at += g.values.length;
+    return `<div class="ohrow"><span>${esc(g.name)}<br><small class="muted">one-hot, ${g.values.length} số</small></span>
+      <div>${g.values.map((o, i) => `<span class="pill ${v[i] ? 'on' : ''}">${esc(o)}</span>`).join('')}</div><code>[${v.join(', ')}]</code></div>`;
+  }).join('');
+  const body =
+    step(1, `${c.x.length} số mô tả kiểu dáng`, 'Ô được tô = 1, các ô khác = 0. Dịp mặc và loại trang phục không đưa vào mạng, chỉ dùng để lọc.', rows) +
+    step(2, 'Ghép với dáng người của bạn và cho qua mạng', '',
+      `<div class="pipe"><span>17 số của bạn</span><i>+</i><span>${c.x.length} số kiểu dáng</span><i>→</i><span>MLP</span><i>→</i><span class="res">${c.prob}%</span></div>`);
+  return fold('🧠', 'Mô hình tính điểm này thế nào?', 'Bấm để xem đầu vào của mạng MLP cho mẫu này', body, 'in-dlg');
 }
 
-async function loadOutfit(hero) {
-  const body = new URLSearchParams(new FormData(f)); body.set('item', hero.id);
-  const j = await (await fetch('/api/phoi', { method: 'POST', body })).json();
-  hero.outfit = j.outfit || [];
-  if (heroId === hero.id) document.getElementById('set').innerHTML = setHtml(hero);
+/* ---------- (3) MLP và Phổ biến đặt cạnh nhau ---------- */
+function compareHtml(d) {
+  const mlpIds = new Set(d.cmp_mlp.map(r => r.id));
+  const row = (c, i, pop) => `<li data-detail="${c.id}"><span class="rk2">${i + 1}</span><span class="nm">${esc(c.name)}</span>
+    ${pop && mlpIds.has(c.id) ? '<span class="both" title="Mẫu này cũng có trong danh sách MLP">✓ MLP</span>' : ''}<b>${pop ? c.rents + ' lượt' : c.prob + '%'}</b></li>`;
+  return `<section class="cmp"><h3>So sánh: MLP và gợi ý phổ biến</h3>
+    <p class="muted">Tính trên <b>toàn bộ ${d.n_items} trang phục</b> (không theo bộ lọc). Cột trái do mạng MLP xếp theo số đo của bạn, đổi số đo thì danh sách đổi theo. Cột phải xếp theo số lượt thuê, ai cũng nhận cùng một danh sách, không dùng mô hình.</p>
+    <div class="cols"><div><h4>🧠 MLP · theo số đo của bạn <span class="muted">(điểm phù hợp)</span></h4><ol>${d.cmp_mlp.map((c, i) => row(c, i)).join('')}</ol></div>
+      <div><h4>📊 Phổ biến · giống nhau cho mọi khách <span class="muted">(lượt thuê)</span></h4><ol>${d.popular.map((c, i) => row(c, i, true)).join('')}</ol></div></div>
+    <p class="muted">Trên ${d.n_test} khách kiểm tra mà mô hình chưa từng thấy, MLP đạt Recall@10 = ${fmt(d.metrics['MLP']['Recall@10'], 3)}, còn gợi ý phổ biến chỉ đạt ${fmt(d.metrics['Phổ biến']['Recall@10'], 3)}.
+      <a href="#" data-goto="model">Xem chi tiết mô hình →</a></p></section>`;
 }
 
-out.addEventListener('click', e => {
-  const c = e.target.closest('button.card');
-  if (c) { heroId = +c.dataset.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  if (e.target.closest('[data-back]')) show('choose');
+/* ---------- thẻ trang phục, size gợi ý, hộp thông tin đầy đủ ---------- */
+const known = {};                                          // id -> thông tin trang phục đã nhận từ máy chủ
+function remember(list) { list.forEach(c => known[c.id] = c); }
+function cardHtml(c, rank) {
+  return `<button type="button" class="card" data-detail="${c.id}">${rank ? `<span class="rk">${rank}</span>` : ''}<img src="${esc(c.image)}" alt="" loading="lazy">
+    <div class="t"><div class="n">${esc(c.name)}</div>
+      <div>${c.prob != null ? `<span class="pc">${c.prob}%</span>` : `<span class="muted">${esc(c.type)}</span>`}
+      ${c.size ? ` · <span class="sz">Size ${esc(c.size.size)}</span>` : ''}</div></div></button>`;
+}
+function sizeHtml(c) {
+  if (!Object.keys(c.chart || {}).length) return '<div class="sizebox muted">Mẫu này chưa có bảng size.</div>';
+  if (!c.size) return '<div class="sizebox muted">Nhập chiều cao hoặc 3 vòng để xem size gợi ý.</div>';
+  return `<div class="sizebox"><span class="muted">Size gợi ý</span><b>${esc(c.size.size)}</b>
+    <span class="muted">${esc(c.size.note)} (dựa trên ${esc(c.size.used.join(', ').toLowerCase())})</span></div>`;
+}
+function chartHtml(c) {
+  const ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];              // máy chủ trả về theo thứ tự chữ cái, xếp lại S, M, L...
+  const sizes = Object.keys(c.chart || {}).sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  if (!sizes.length) return '';
+  const rows = [['height', 'Chiều cao'], ['bust', 'Vòng 1'], ['waist', 'Vòng 2'], ['hip', 'Vòng 3']];
+  return `<table class="chart"><tr><th>Size</th>${rows.map(r => `<th>${r[1]} (cm)</th>`).join('')}</tr>
+    ${sizes.map(s => `<tr class="${c.size && c.size.size === s ? 'on' : ''}"><td><b>${esc(s)}</b></td>
+      ${rows.map(r => `<td>${esc(c.chart[s][r[0]] || '–')}</td>`).join('')}</tr>`).join('')}</table>`;
+}
+function showDetail(id) {
+  const c = known[id];
+  if (!c) return;
+  document.getElementById('d-name').textContent = c.name;
+  document.getElementById('d-body').innerHTML = `<div class="detail">
+    <img src="${esc(c.image)}" alt="${esc(c.name)}" data-zoom="${esc(c.image)}">
+    <div>
+      <table class="info">
+        <tr><th>Loại</th><td>${esc(c.type)}</td></tr>
+        <tr><th>Dịp mặc</th><td>${esc(c.occasion)}</td></tr>
+        <tr><th>Kiểu dáng</th><td>${esc(c.shape.join(' · '))}</td></tr>
+        <tr><th>Tình trạng</th><td>${esc(c.status)}</td></tr>
+      </table>
+      ${c.prob != null ? `<div class="score" style="margin-top:14px"><b>${c.prob}%</b><span>điểm phù hợp (mạng MLP)</span>
+        <div class="bar"><i style="width:${c.prob}%"></i></div></div>` : '<p class="muted">Nhập số đo ở cột trái để xem điểm phù hợp và size gợi ý.</p>'}
+      <div class="dsec"><h3>Size</h3>${sizeHtml(c)}
+        <div style="margin-top:10px">${chartHtml(c) || '<p class="muted">Chưa có bảng size.</p>'}</div></div>
+      ${itemInputHtml(c)}
+    </div></div>`;
+  document.getElementById('detail').showModal();
+}
+document.addEventListener('click', e => {
+  const d = e.target.closest('[data-detail]');
+  if (d) { e.preventDefault(); showDetail(+d.dataset.detail); return; }
+  if (e.target.closest('[data-close]')) document.getElementById('detail').close();
 });
+
+/* ---------- danh sách trang phục ---------- */
+let catalog = [], catReq = 0;
+async function loadCatalog() {
+  const my = ++catReq;
+  const j = await (await fetch('/api/trang-phuc', { method: 'POST', body: new URLSearchParams(new FormData(f)) })).json();
+  if (my !== catReq) return;
+  catalog = j.items; remember(catalog); if (j.features) feats = j.features;
+  document.getElementById('cat-status').textContent = j.scored
+    ? 'Có điểm phù hợp và size gợi ý theo số đo của bạn' : 'Nhập số đo ở cột trái để xem điểm phù hợp và size gợi ý';
+  renderCatalog();
+}
+function renderCatalog() {
+  const t = document.querySelector('[name=cat-type]:checked').value;
+  const list = catalog.filter(c => !t || c.type === t);
+  document.getElementById('cat-grid').innerHTML = list.map(c => cardHtml(c)).join('') ||
+    '<p class="muted">Không có trang phục.</p>';
+}
+document.getElementById('cat-filter').addEventListener('change', renderCatalog);
+
+/* ---------- chuyển giữa 2 màn hình ---------- */
+let view = 'look';
+function show(v) {
+  view = v;
+  document.getElementById('look').hidden = v !== 'look';
+  document.getElementById('catalog').hidden = v !== 'catalog';
+  document.getElementById('model').hidden = v !== 'model';
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  if (v === 'catalog') loadCatalog();
+  if (v === 'model') loadModel();
+}
+
+/* ---------- tab "Mô hình học máy" ---------- */
+let modelInfo = null;
+async function loadModel() {
+  modelInfo = modelInfo || await (await fetch('/api/mo-hinh')).json();
+  const M = modelInfo, R = M.result, D = M.data;
+  const steps = [['📋', 'Dữ liệu', `${D.users} khách có số đo, ${D.items} trang phục, ${D.rents.toLocaleString('vi-VN')} lượt thuê`],
+    ['🔢', 'Mã hóa', `17 số dáng người (z-score, one-hot) + ${M.sizes[0] - 17} số kiểu dáng trang phục (one-hot) = ${M.sizes[0]} số`],
+    ['🏷️', 'Nhãn', 'đã thuê = 1, chưa thuê (bốc ngẫu nhiên) = 0'],
+    ['🧠', 'Mạng MLP', `${M.sizes.join(' → ')}, học bằng lan truyền ngược + Adam`],
+    ['📈', 'Đầu ra', 'sigmoid → điểm phù hợp 0…100% (dùng để xếp hạng)'],
+    ['⭐', 'Gợi ý', 'lọc theo dịp, loại khách chọn → xếp theo điểm MLP (bằng điểm thì mẫu phổ biến hơn đứng trước) → 9 bộ đầu']];
+  const nh = M.sizes.length - 2;                              // số tầng ẩn
+  const names = ['Đầu vào', ...Array.from({ length: nh }, (_, i) => nh === 1 ? 'Tầng ẩn' : `Tầng ẩn ${i + 1}`), 'Đầu ra'];
+  const subs = [`17 số dáng người + ${M.sizes[0] - 17} số kiểu dáng`, ...Array(nh).fill('Linear + ReLU'), 'Linear + sigmoid → điểm'];
+  const arch = M.sizes.map((n, i) => `${i ? '<i>→</i>' : ''}<div class="node ${i === 0 ? 'in' : i === M.sizes.length - 1 ? 'out' : ''}">
+    <small>${names[i]}</small><b>${n}</b><span>${subs[i]}</span>${i ? `<em>${M.layers[i - 1].params.toLocaleString('vi-VN')} tham số</em>` : ''}</div>`).join('');
+  const up = Math.round((R['MLP']['Recall@10'] / R['Phổ biến']['Recall@10'] - 1) * 100);
+  out2('model-body', `
+    <div class="kpis">
+      <div class="kpi main"><small>Recall@10 của MLP</small><b>${fmt(R['MLP']['Recall@10'], 3)}</b><em>+${up}% so với gợi ý phổ biến (${fmt(R['Phổ biến']['Recall@10'], 3)})</em></div>
+      <div class="kpi"><small>Tham số học được</small><b>${M.n_params.toLocaleString('vi-VN')}</b><em>${M.sizes.join(' → ')}</em></div>
+      <div class="kpi"><small>Epoch được chọn</small><b>${M.best_epoch}</b><em>theo validation loss nhỏ nhất</em></div>
+    </div>
+    <section class="mcard"><h3>1. Quy trình học máy</h3><div class="steps">${steps.map(s => `<div><span>${s[0]}</span><b>${s[1]}</b><small>${s[2]}</small></div>`).join('')}</div></section>
+    <section class="mcard"><h3>2. Kiến trúc mạng: ${M.n_params.toLocaleString('vi-VN')} tham số học được</h3><div class="arch">${arch}</div>
+      <p class="muted">Mỗi lớp Linear tính W·x + b; ReLU(x) = max(0, x) tạo phi tuyến; sigmoid(z) = 1 / (1 + e<sup>−z</sup>) đổi về khoảng 0…1. Vì lúc train cứ 1 mẫu đã thuê đi kèm 4 mẫu âm, con số này là <b>điểm phù hợp để xếp hạng</b>, không phải xác suất thuê thật.</p></section>
+    <div class="two">
+      <section class="mcard"><h3>3. Huấn luyện</h3><table class="mt">${M.train.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}
+        <tr><td>Chia dữ liệu</td><td><b>${D.train_users} train · ${D.val_users} validation · ${D.test_users} test</b> (theo khách)</td></tr></table></section>
+      <section class="mcard"><h3>4. Đường loss qua các epoch</h3>${lossSvg(M.history)}
+        <p class="muted">Loss train giảm đều. Loss validation thấp nhất ở epoch ${M.best_epoch} rồi tăng lại (bắt đầu overfitting), nên giữ trọng số ở epoch đó. Tập test chỉ dùng 1 lần để đánh giá cuối.</p></section>
+    </div>
+    ${expHtml(M.experiments)}`);
+}
+function expHtml(E) {
+  if (!E || !E.length) return '';
+  const mx = Math.max(...E.map(e => e.recall + e.recall_std)) * 1.05;
+  return `<section class="mcard"><h3>5. Đánh giá trên khách test chưa từng thấy</h3>
+    <p class="muted" style="margin-top:-4px">Mỗi mô hình chạy 5 lần (5 cách chia khách), ghi trung bình ± độ lệch chuẩn. Số tầng ẩn được <b>chọn theo validation loss</b>:
+      1 tầng và 3 tầng chênh nhau chưa tới 1 độ lệch chuẩn nên chọn mạng đơn giản hơn (tập test không tham gia việc chọn). <b>Recall@10</b>: tỉ lệ mẫu khách thật sự đã thuê nằm trong 10 gợi ý đầu. <b>NDCG@10</b>: như Recall nhưng mẫu đúng đứng càng cao càng được nhiều điểm.</p>
+    <table class="mt res"><tr><th>Mô hình</th><th>Validation loss</th><th>Recall@10 (test)</th><th></th><th>NDCG@10 (test)</th></tr>
+    ${E.map(e => `<tr class="${e.chosen ? 'win' : ''}"><td>${esc(e.model)}${e.chosen ? ' <b>← chọn</b>' : ''}</td>
+      <td>${e.val_loss == null ? '–' : fmt(e.val_loss, 3)}</td><td><b>${fmt(e.recall, 3)}</b> ± ${fmt(e.recall_std, 3)}</td>
+      <td><div class="hbar"><i style="width:${e.recall / mx * 100}%"></i></div></td><td>${fmt(e.ndcg, 3)} ± ${fmt(e.ndcg_std, 3)}</td></tr>`).join('')}</table>
+    <p class="muted"><b>Cần MLP:</b> mô hình không tầng ẩn còn thua gợi ý phổ biến, vì điểm của nó là tổng “phần khách” + “phần trang phục”:
+      phần khách như nhau với mọi mẫu nên mọi khách nhận cùng một thứ tự. Phải có <b>tầng ẩn</b> mới học được tương tác “dáng người × kiểu dáng”.
+      <b>Cần số đo:</b> bỏ số đo thì MLP tụt mạnh, chứng tỏ gợi ý dựa vào dáng người.</p></section>`;
+}
+function out2(id, html) { document.getElementById(id).innerHTML = html; }
+function lossSvg(H) {
+  const W = 460, Ht = 232, L = 46, B = 42, T = 14, Rr = 14;
+  const best = H.reduce((a, h) => h.val < a.val ? h : a);
+  const all = H.flatMap(h => [h.train, h.val]), lo = Math.min(...all) - 0.01, hi = Math.max(...all) + 0.01;
+  const x = e => L + (e - 1) / (H.length - 1) * (W - L - Rr), y = v => T + (hi - v) / (hi - lo) * (Ht - T - B);
+  const line = k => H.map(h => `${x(h.epoch)},${y(h[k])}`).join(' ');
+  const ticks = [0, 1, 2, 3].map(i => lo + (hi - lo) * i / 3);
+  return `<svg viewBox="0 0 ${W} ${Ht}" class="loss">
+    ${ticks.map(v => `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="#efe8e3"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v.toFixed(2)}</text>`).join('')}
+    ${H.filter(h => H.length <= 15 || h.epoch === 1 || h.epoch % 5 === 0).map(h => `<text x="${x(h.epoch)}" y="${Ht - 24}" text-anchor="middle">${h.epoch}</text>`).join('')}
+    <line x1="${x(best.epoch)}" x2="${x(best.epoch)}" y1="${T}" y2="${Ht - B}" stroke="#8a7f78" stroke-dasharray="4 4"/>
+    <text x="${x(best.epoch) + (best.epoch > H.length * 0.6 ? -6 : 6)}" y="${T + 10}" text-anchor="${best.epoch > H.length * 0.6 ? 'end' : 'start'}" fill="#5d6f53" font-weight="600">chọn epoch ${best.epoch}</text>
+    <polyline points="${line('train')}" fill="none" stroke="#b8a9a0" stroke-width="2"/>
+    <polyline points="${line('val')}" fill="none" stroke="#5d6f53" stroke-width="2.5"/>
+    ${H.map(h => `<circle cx="${x(h.epoch)}" cy="${y(h.val)}" r="3" fill="#5d6f53"><title>epoch ${h.epoch}: validation ${h.val}</title></circle>
+      <circle cx="${x(h.epoch)}" cy="${y(h.train)}" r="3" fill="#b8a9a0"><title>epoch ${h.epoch}: train ${h.train}</title></circle>`).join('')}
+    <text x="${W - Rr}" y="${y(H.at(-1).train) + 16}" text-anchor="end" fill="#8a7f78">train</text>
+    <text x="${W - Rr}" y="${y(H.at(-1).val) - 8}" text-anchor="end" fill="#5d6f53" font-weight="600">validation</text>
+    <text x="${(W + L) / 2}" y="${Ht - 4}" text-anchor="middle" class="ax">epoch</text></svg>`;
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); show(g.dataset.goto); scrollTo(0, 0); } });
 
 /* ---------- xem ảnh lớn ---------- */
 const zoom = document.getElementById('zoom');
@@ -230,94 +411,20 @@ document.addEventListener('click', e => {
 });
 zoom.addEventListener('click', () => zoom.close());
 
-/* ---------- màn hình chọn mẫu: lọc theo dịp, tối đa 5 ---------- */
-const picks = [...document.querySelectorAll('#choose .pick')];
-let view = 'choose';
-function show(v) {
-  if (v === 'look') {                                        // phải có số đo mới xem được lookbook
-    strict = true;
-    const ok = inputs.map(check).every(Boolean);
-    showAlert();
-    if (!ok) { inputs.find(i => i.classList.contains('bad')).focus(); return; }
-  }
-  view = v;
-  if (v === 'look') document.getElementById('tab-look').disabled = false;   // chỉ mở sau khi khách bấm xem lookbook
-  document.getElementById('kicker').textContent = v === 'look' ? 'Bước 2 · Lookbook dành riêng' : 'Bước 1';
-  document.getElementById('title').textContent = v === 'look' ? 'Gợi ý cho ' + ((data && data.name) || 'bạn') : 'Chọn mẫu bạn thích';
-  statusEl.hidden = v !== 'look';
-  document.getElementById('choose').hidden = view !== 'choose';
-  document.getElementById('look').hidden = view !== 'look';
-  document.querySelectorAll('.steps button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  if (v === 'look') update();
-}
-document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
-document.getElementById('to-choose').onclick = () => show('choose');
-// lọc theo dịp rồi chia trang, mỗi trang PER mẫu; mẫu đã chọn ở trang khác vẫn được giữ (ô vẫn nằm trong form)
-const PER = 12;
-let page = 1;
-function filterPicks() {
-  // lọc theo dịp, loại, màu (mỗi nhóm: không chọn = không lọc; chọn nhiều = khớp một trong số đó)
-  const want = k => [...f.querySelectorAll(`[name=${k}]:checked`)].map(x => x.value);
-  const sel = { dip: want('dip'), loai: want('loai'), mau: want('mau') };
-  const list = picks.filter(c => Object.entries(sel).every(([k, v]) => !v.length || v.some(x => c.dataset[k].split('|').includes(x))));
-  const pages = Math.max(1, Math.ceil(list.length / PER));
-  page = Math.min(page, pages);
-  picks.forEach(c => c.style.display = 'none');
-  list.slice((page - 1) * PER, page * PER).forEach(c => c.style.display = '');
-  const btn = (p, label, extra = '') => `<button type="button" data-page="${p}" ${extra}>${label}</button>`;
-  const html = !list.length ? '<span class="muted">Không có mẫu khớp đủ các lựa chọn bên trái, thử bỏ bớt màu hoặc loại.</span>' : pages < 2 ? '' :
-    btn(page - 1, '‹', page === 1 ? 'disabled aria-label="Trang trước"' : 'aria-label="Trang trước"') +
-    Array.from({ length: pages }, (_, k) => btn(k + 1, k + 1, k + 1 === page ? 'class="on" aria-current="page"' : '')).join('') +
-    btn(page + 1, '›', page === pages ? 'disabled aria-label="Trang sau"' : 'aria-label="Trang sau"') +
-    `<span class="muted">${list.length} mẫu</span>`;
-  document.querySelectorAll('[data-pager]').forEach(n => n.innerHTML = html);
-}
-document.querySelectorAll('[data-pager]').forEach(n => n.addEventListener('click', e => {
-  const b = e.target.closest('[data-page]');
-  if (!b || b.disabled) return;
-  page = +b.dataset.page; filterPicks();
-  document.getElementById('choose').scrollIntoView({ behavior: 'smooth' });
-}));
-function renderPicked() {
-  const on = picks.filter(c => c.querySelector('input').checked);
-  document.getElementById('pick-count').textContent = on.length ? `· đã chọn ${on.length}/5` : '· chưa chọn';
-  document.getElementById('bar-count').textContent = on.length
-    ? `Đã chọn ${on.length}/5 mẫu.` : 'Chưa chọn mẫu nào. Bạn vẫn có thể xem lookbook theo số đo.';
-  document.getElementById('picked').innerHTML = on.map(c => `<div class="p"><img src="${c.querySelector('img').src}" title="${esc(c.querySelector('.n').textContent)}" alt="">
-    <button type="button" class="x" data-un="${c.querySelector('input').value}">&times;</button></div>`).join('');
-}
-document.getElementById('choose').addEventListener('click', e => {      // nút kính lúp không làm chọn mẫu
-  if (e.target.closest('.zoom')) e.preventDefault();
-});
-document.getElementById('choose').addEventListener('change', e => {
-  if (picks.filter(c => c.querySelector('input').checked).length > 5) { e.target.checked = false; alert('Chỉ chọn tối đa 5 mẫu.'); }
-  renderPicked(); schedule(300);
-});
-document.getElementById('picked').addEventListener('click', e => {
-  const x = e.target.closest('[data-un]');
-  if (!x) return;
-  document.querySelector(`#choose input[value="${x.dataset.un}"]`).checked = false;
-  renderPicked(); schedule(0);
-});
-
-// điền sẵn từ đường link, ví dụ /?height=165&weight=52&dip=Dạ tiệc, sự kiện
-new URLSearchParams(location.search).forEach((v, k) => {      // f.elements gồm cả ô nằm ngoài form (form="f")
-  [...f.elements].filter(el => el.name === k).forEach(el => {
-    if (el.type === 'checkbox') { if (el.value === v) el.checked = true; } else el.value = v;
-  });
-});
 /* ---------- ô thả xuống: hiện các lựa chọn đã tick, bấm ra ngoài thì đóng ---------- */
 function ddLabel(dd) {
   const on = [...dd.querySelectorAll('input:checked')].map(x => x.value);
   dd.querySelector('summary').textContent = on.length ? on.join(', ') : dd.dataset.all;
   dd.classList.toggle('has', on.length > 0);
 }
-document.querySelectorAll('.dd').forEach(dd => { dd.addEventListener('change', () => ddLabel(dd)); ddLabel(dd); });
+document.querySelectorAll('.dd').forEach(dd => {
+  dd.addEventListener('change', () => ddLabel(dd)); ddLabel(dd);
+  dd.addEventListener('toggle', () => {                       // mở ô này thì đóng ô kia, cuộn cho thấy hết các lựa chọn
+    if (!dd.open) return;
+    document.querySelectorAll('.dd[open]').forEach(o => { if (o !== dd) o.open = false; });
+    dd.querySelector('.dd-menu').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+});
 document.addEventListener('click', e => document.querySelectorAll('.dd[open]').forEach(dd => { if (!dd.contains(e.target)) dd.open = false; }));
-
-filterPicks(); renderPicked();
-show(new URLSearchParams(location.search).get('xem') === 'lookbook' ? 'look' : 'choose');
-update();
 </script>
 {% endblock %}
