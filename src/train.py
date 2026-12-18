@@ -117,7 +117,7 @@ def main(argv=None):
 
     # 1. dữ liệu, chia khách train / validation / test
     rents, users, items = D.load(a.path)
-    index = {it: k for k, it in enumerate(items["item"])}                  # mã trang phục -> chỉ số 0..79
+    index = {it: k for k, it in enumerate(items["item"])}                  # mã trang phục -> chỉ số 0..65
     rented = rents.groupby("user")["item"].apply(lambda s: {index[i] for i in s}).to_dict()
     tr, va, te = split_users(sorted(rented), a.val_ratio, a.test_ratio, rng)
     train_r = {u: s for u, s in rented.items() if u in tr}
