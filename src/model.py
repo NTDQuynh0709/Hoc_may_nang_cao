@@ -1,4 +1,4 @@
-"""Mạng nơ-ron perceptron nhiều lớp (MLP) dự đoán khách có hợp với trang phục không.
+"""Mạng nơ-ron perceptron nhiều lớp (MLP) dự đoán khách có thuê trang phục không (đầu ra dùng làm điểm phù hợp để xếp hạng).
 
     đầu vào x = [đặc trưng khách (17 số) ; kiểu dáng trang phục (10 số)]  -> 27 số
     tầng ẩn   : h = ReLU(W1·x + b1)      16 nơ-ron   (27·16 + 16 = 448 tham số)
